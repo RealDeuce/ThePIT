@@ -1,0 +1,190 @@
+
+
+                        THE PIT v4.18 - WHATS NEW
+                        ~~~~~~~~~~~~~~~~~~~~~~~~
+
+        THE PIT now runs on Windows, macOS, FreeBSD, Linux, and 32-bit
+        DOS. The v4.18 programs read the v4.17 game and configuration
+        files and can pick up where your players left off, even in a
+        saved Arena battle.
+
+        To start a new game, unpack the ZIP for your system into an
+        empty directory. Run THE PIT and the Sysop utilities from that
+        directory. The DOS ZIP includes DOS4GW.EXE.
+
+
+UPGRADE PROCESS
+~~~~~~~~~~~~~~~
+
+        1) Make sure no one is in THE PIT on any node. Take the door
+           offline and back up the entire v4.17 game directory.
+
+        2) Unpack the v4.18 ZIP for your system in a separate directory.
+           Copy the six new programs (PIT, CONTROL, PEDIT, PITEDIT,
+           PITBUILD, and PBULL) into your existing game directory. Under
+           DOS and Windows these files have the .EXE extension. Copy
+           DOS4GW.EXE for DOS, and opendoors-local-display if supplied.
+
+        3) Keep your original node lists, configuration, game files,
+           player files, and BATTLE directory. If your BBS starts
+           EGAPIT.EXE, change the command to start PIT.EXE instead.
+
+        4) Run PIT from your game directory. Use /LOCAL to play from
+           the keyboard, /LOCAL /TEXT for local ANSI, or /NODE=n for
+           a BBS call on node n.
+
+
+
+
+
+
+CHANGES MADE
+~~~~~~~~~~~~
+
+        1) LOCAL GRAPHICS
+           ~~~~~~~~~~~~~~
+                PIT now handles both ANSI and local graphics. It uses
+                the original pictures, mouse-driven menus, Arena
+                graphics, and instruction book on a supported display.
+
+        2) PIT TERMINAL
+           ~~~~~~~~~~~~
+                Callers can still use the v4.17 PIT Terminal or a copy
+                of SyncTERM with PIT support. Press Space at the opening
+                screen for ANSI. On Unix, use PIT /STDIO for a SyncTERM
+                Shell connection.
+
+        3) SYSOP UTILITIES
+           ~~~~~~~~~~~~~~~
+                The new builds include the Control Station, Player
+                Editor, and Game Editor. PITBUILD can repair player data
+                and rebuild the player index and rankings. PBULL makes
+                Top 10 bulletins.
+
+
+BUGS FIXED
+~~~~~~~~~~
+
+        1) SAVE GAME
+           ~~~~~~~~~
+                A failed battle save could give the player credit for
+                opponents still standing. Points are now awarded only
+                when the battle meets the normal forfeit conditions.
+                If a re-save fails, the earlier save is kept.
+
+        2) MULTILINE PLAY
+           ~~~~~~~~~~~~~~
+                A delayed node could miss shots in a burst. Each shot
+                is now acknowledged before the next one is sent. Chat
+                and challenge records are now kept separate on node 500.
+
+        3) PIT TERMINAL PROMPTS
+           ~~~~~~~~~~~~~~~~~~~~
+                The terminal could hang when an Arena turn timed out
+                or when a caller left the bank in the multiline lobby.
+                The door now sends the replies the terminal expects.
+
+        4) BATTLE LOG
+           ~~~~~~~~~~
+                The daily log now checks the month and year as well as
+                the day when it rolls over.
+
+
+
+
+BUGS FIXED (CONTINUED)
+~~~~~~~~~~~~~~~~~~~~~
+
+        5) RESUMING A BATTLE
+           ~~~~~~~~~~~~~~~~~
+                The Arena checks the entire saved battle before play
+                resumes. A damaged save stays on disk. A valid save
+                stays in place until the new result has been saved.
+
+        6) MAGIC IN THE ARENA
+           ~~~~~~~~~~~~~~~~~~
+                Movement spells now change movement. Extra-shot magic
+                adds the proper number of shots, and spells that hit
+                an area can reach every target even if an earlier
+                target was killed. Lethal Horn blows finish the battle
+                like any other lethal hit.
+
+        7) INTERRUPTED BATTLES
+           ~~~~~~~~~~~~~~~~~~~
+                The Arena records a spent magic item before waiting
+                for aim. A win is recorded before the loot questions,
+                so a dropped call during those questions keeps the win
+                and any loot the player already accepted.
+
+        8) PRICES AND PURCHASES
+           ~~~~~~~~~~~~~~~~~~~~
+                The ANSI Tavern now uses the prices set in PITEDIT
+                and accepts the exact price of a drink. The healer
+                checks the full potion price before making a sale.
+                The Weapon Shop judges the armor actually selected.
+
+        9) RANKINGS AND CHALLENGES
+           ~~~~~~~~~~~~~~~~~~~~~~~
+                If the rankings change while a player is choosing a
+                rival, the list is refreshed. The daily limit of
+                three offline challenges is now enforced.
+
+        10) DAILY ALLOWANCES
+            ~~~~~~~~~~~~~~~~
+                Turning the clock back no longer gives players a
+                second daily allowance of fights or bets.
+
+        11) CRAPS INSTRUCTIONS
+            ~~~~~~~~~~~~~~~~~~
+                The ANSI instructions now explain that a first roll
+                of 7 or 11 wins and every other first roll sets a point.
+
+
+
+
+BUGS FIXED (CONTINUED)
+~~~~~~~~~~~~~~~~~~~~~
+
+        12) MULTILINE CHALLENGES
+            ~~~~~~~~~~~~~~~~~~~
+                Challenges use the full node number. Both players
+                must be ready before a live battle starts. If a
+                player drops the call, the opponent is returned to
+                chat. Each player's magic attacks now use the item
+                selected on that player's own node.
+
+        13) PAGING AND CHAT
+            ~~~~~~~~~~~~~~~
+                A page goes to the player who was selected, provided
+                that player is still available when it is sent. Saving
+                a page keeps newer changes to the recipient's player
+                record. Chat history also works when the message
+                counter wraps around.
+
+        14) PIT TERMINAL COMMUNICATION
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~
+                The PIT Terminal can move past skipped chat messages
+                and complete Immortal promotion when an Immortals
+                table already exists. Closing Sysop help or status
+                leaves an unfinished caller entry in place.
+
+        15) PLAYER EDITOR
+            ~~~~~~~~~~~~~
+                Changing a player's BBS name updates the name index.
+                When player numbers change after a deletion, PEDIT
+                updates references to those players and moves their
+                saved Arena battles to the right slots.
+
+        16) PLAYER FILE REBUILDER
+            ~~~~~~~~~~~~~~~~~~~~~
+                PITBUILD can recover missing name index entries from
+                valid player records. When the rebuild renumbers
+                players, it updates their references and moves their
+                saved Arena battles as well.
+
+        17) TOP 10 BULLETINS
+            ~~~~~~~~~~~~~~~~
+                PBULL reads the rankings together before writing the
+                bulletin and reports write errors to the Sysop.
+
+

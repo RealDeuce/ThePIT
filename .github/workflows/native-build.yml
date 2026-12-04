@@ -1,0 +1,153 @@
+name: Native build
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            runner: ubuntu-24.04
+            generator: ""
+            package: source
+          - name: MSVC x86
+            runner: windows-2022
+            generator: '-G "Visual Studio 17 2022" -A Win32'
+            package: windows-x86
+          - name: MSVC x64
+            runner: windows-2022
+            generator: '-G "Visual Studio 17 2022" -A x64'
+            package: windows-x64
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build and test PIT
+        run: |
+          cmake -S . -B build/pit ${{ matrix.generator }} -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/pit --config Release
+          ctest --test-dir build/pit -C Release --output-on-failure
+      - name: ZIP the install directory
+        if: github.event_name == 'push' && github.ref_type == 'tag' && runner.os == 'Windows'
+        shell: bash
+        run: |
+          cmake --install build/pit --config Release --prefix "$PWD/build/install"
+          cd build/install
+          cmake -E tar cf ../pit-${{ matrix.package }}.zip --format=zip .
+      - name: ZIP the tagged source and pinned OpenDoors
+        if: github.event_name == 'push' && github.ref_type == 'tag' && matrix.package == 'source'
+        shell: bash
+        run: |
+          mkdir -p build/source/pit-source/opendoors
+          git archive HEAD | tar -xf - -C build/source/pit-source
+          git -C build/pit/_deps/opendoors-src archive HEAD | tar -xf - -C build/source/pit-source/opendoors
+          cd build/source
+          cmake -E tar cf ../pit-source.zip --format=zip pit-source
+      - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && github.ref_type == 'tag' && matrix.package
+        with:
+          name: pit-${{ matrix.package }}
+          path: build/pit-${{ matrix.package }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  release-build:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Intel
+            runner: macos-15-intel
+            package: macos-x64
+            cmake-flags: -DCMAKE_OSX_ARCHITECTURES=x86_64
+          - name: macOS Apple Silicon
+            runner: macos-15
+            package: macos-arm64
+            cmake-flags: -DCMAKE_OSX_ARCHITECTURES=arm64
+          - name: DOS 32-bit
+            runner: ubuntu-24.04
+            package: dos32
+            cmake-flags: -DCMAKE_TOOLCHAIN_FILE=cmake/WatcomDOS.cmake -DBUILD_TESTING=OFF
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Open Watcom
+        if: matrix.package == 'dos32'
+        uses: open-watcom/setup-watcom@v1
+        with:
+          version: '2.0'
+          tag: 2026-08-01-Build
+          target: dos
+          environment: false
+      - name: Configure Open Watcom environment
+        if: matrix.package == 'dos32'
+        run: |
+          echo "WATCOM=$HOME/watcom" >> "$GITHUB_ENV"
+          echo "INCLUDE=$HOME/watcom/h" >> "$GITHUB_ENV"
+          echo "$HOME/watcom/binl" >> "$GITHUB_PATH"
+      - name: Build PIT
+        run: |
+          cmake -S . -B build/pit -DCMAKE_BUILD_TYPE=Release ${{ matrix.cmake-flags }}
+          cmake --build build/pit --config Release --parallel
+      - name: Test PIT
+        if: matrix.package != 'dos32'
+        run: ctest --test-dir build/pit -C Release --output-on-failure
+      - name: ZIP the install directory
+        run: |
+          cmake --install build/pit --config Release --prefix "$PWD/build/install"
+          cd build/install
+          cmake -E tar cf ../pit-${{ matrix.package }}.zip --format=zip .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pit-${{ matrix.package }}
+          path: build/pit-${{ matrix.package }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    name: Publish release
+    needs: [build, release-build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pit-*
+          path: dist
+          merge-multiple: true
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          assets=(dist/pit-{windows-x86,windows-x64,macos-x64,macos-arm64,dos32,source}.zip)
+          for asset in "${assets[@]}"; do
+            test -s "$asset" || { echo "Missing release ZIP $asset"; exit 1; }
+          done
+
+          if existing_assets=$(gh release view --json assets --jq '.assets[].name' -- "$GITHUB_REF_NAME"); then
+            for asset in "${assets[@]}"; do
+              if ! grep -Fxq -- "${asset##*/}" <<< "$existing_assets"; then
+                gh release upload -- "$GITHUB_REF_NAME" "$asset"
+              fi
+            done
+          else
+            gh release create --verify-tag --generate-notes -- "$GITHUB_REF_NAME" "${assets[@]}"
+          fi

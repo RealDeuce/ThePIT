@@ -1,0 +1,327 @@
+#include "pterm.h"
+
+#include <string.h>
+
+#include "packedio.h"
+#include "term.h"
+
+enum {
+    PTERM_START = 0x18,
+    PTERM_END = 0x04,
+    PTERM_ACK = 0x06,
+    PTERM_NAK = 0x15,
+    PTERM_WAIT_MS = 10000,
+    PTERM_RETRY_LIMIT = 3,
+    PTERM_VERSION = 415
+};
+
+static uint32_t now(const struct pit417_pterm *link)
+{
+    return link->milliseconds(link->context);
+}
+
+static int read_before(const struct pit417_pterm *link, uint32_t start)
+{
+    uint32_t elapsed = now(link) - start;
+    if (elapsed >= PTERM_WAIT_MS)
+        return -1;
+    return link->read_byte(link->context, PTERM_WAIT_MS - elapsed);
+}
+
+static bool find_byte(const struct pit417_pterm *link, int marker)
+{
+    uint32_t start = now(link);
+    int byte;
+    do {
+        byte = read_before(link, start);
+    } while (byte >= 0 && byte != marker);
+    return byte == marker;
+}
+
+static bool read_bytes(const struct pit417_pterm *link, char *data, size_t size)
+{
+    uint32_t start = now(link);
+    for (size_t i = 0; i < size; ++i) {
+        int byte = read_before(link, start);
+        if (byte < 0)
+            return false;
+        data[i] = (char)byte;
+    }
+    return true;
+}
+
+static int wait_for_timed_key_ack(const struct pit417_pterm *link, uint32_t started, int *crossed_key)
+{
+    /* A legacy client already sending a key waits for our ACK. SyncTERM
+     * instead accepts the announcement and ACKs it, dropping its key. */
+    char fields[6];
+    if (read_before(link, started) != PTERM_START || !read_bytes(link, fields, sizeof fields)
+        || read_le16(fields) != 1 || fields[5] != PTERM_END
+        || read_le16(fields + 3) != GET_CRC16(1, fields + 2))
+        return 0;
+    uint32_t wait_started = now(link);
+    uint32_t elapsed;
+    while ((elapsed = now(link) - wait_started) < PTERM_WAIT_MS / 2) {
+        int byte = link->read_byte(link->context, PTERM_WAIT_MS / 2 - elapsed);
+        if (byte < 0)
+            break;
+        if (byte == PTERM_ACK && read_before(link, started) == PTERM_ACK)
+            return 1;
+    }
+    const char ack[] = {PTERM_ACK, PTERM_ACK};
+    if (!link->write_bytes(link->context, ack, sizeof ack))
+        return -1;
+    *crossed_key = (uint8_t)fields[2];
+    return 1;
+}
+
+static bool wait_for_ack(const struct pit417_pterm *link, int *crossed_key)
+{
+    uint32_t start = now(link);
+    int byte;
+    while ((byte = read_before(link, start)) >= 0) {
+        if (crossed_key && byte == PIT417_PTERM_PREFIX) {
+            int response = wait_for_timed_key_ack(link, start, crossed_key);
+            if (response)
+                return response > 0;
+            continue;
+        }
+        if (byte != PTERM_ACK && byte != PTERM_NAK)
+            continue;
+        if (read_before(link, start) == byte)
+            return byte == PTERM_ACK;
+    }
+    return false;
+}
+
+static bool send_record(const struct pit417_pterm *link, const char *data, size_t size, int *crossed_key)
+{
+    if (size > PIT417_PTERM_MAX_PAYLOAD)
+        return false;
+    char frame[PIT417_PTERM_MAX_PAYLOAD + 6];
+    frame[0] = PTERM_START;
+    write_le16(frame + 1, (uint16_t)size);
+    if (size)
+        memcpy(frame + 3, data, size);
+    write_le16(frame + 3 + size, GET_CRC16(size, data));
+    frame[5 + size] = PTERM_END;
+    for (unsigned attempt = 0; attempt < PTERM_RETRY_LIMIT; ++attempt) {
+        if (!link->write_bytes(link->context, frame, size + 6))
+            return false;
+        if (wait_for_ack(link, crossed_key))
+            return true;
+    }
+    return false;
+}
+
+bool pit417_pterm_send(const struct pit417_pterm *link, const char *data, size_t size)
+{
+    return send_record(link, data, size, NULL);
+}
+
+bool pit417_pterm_send_byte(const struct pit417_pterm *link, uint8_t value)
+{
+    char data = (char)value;
+    return pit417_pterm_send(link, &data, 1);
+}
+
+bool pit417_pterm_send_word(const struct pit417_pterm *link, uint16_t value)
+{
+    char data[2];
+    write_le16(data, value);
+    return pit417_pterm_send(link, data, sizeof data);
+}
+
+bool pit417_pterm_send_dword(const struct pit417_pterm *link, uint32_t value)
+{
+    char data[4];
+    write_le32(data, value);
+    return pit417_pterm_send(link, data, sizeof data);
+}
+
+bool pit417_pterm_send_string(const struct pit417_pterm *link, const char *data)
+{
+    size_t size = strlen(data) + 1;
+    if (size <= PIT417_PTERM_MAX_PAYLOAD)
+        return pit417_pterm_send(link, data, size);
+
+    char truncated[PIT417_PTERM_MAX_PAYLOAD];
+    memcpy(truncated, data, sizeof truncated - 1);
+    truncated[sizeof truncated - 1] = '\0';
+    return pit417_pterm_send(link, truncated, sizeof truncated);
+}
+
+bool pit417_pterm_announce_byte(const struct pit417_pterm *link, uint8_t value)
+{
+    const char prefix = PIT417_PTERM_PREFIX;
+    return link->write_bytes(link->context, &prefix, 1)
+        && pit417_pterm_send_byte(link, value);
+}
+
+int pit417_pterm_timeout_key(const struct pit417_pterm *link, uint8_t value)
+{
+    int key = pit417_pterm_poll_key(link, 0);
+    if (key)
+        return key;
+    const char prefix = PIT417_PTERM_PREFIX, data = (char)value;
+    if (!link->write_bytes(link->context, &prefix, 1) || !send_record(link, &data, 1, &key))
+        return -1;
+    return key;
+}
+
+bool pit417_pterm_event(const struct pit417_pterm *link, uint8_t event)
+{
+    return pit417_pterm_announce_byte(link, 0x06) && pit417_pterm_send_byte(link, event);
+}
+
+bool pit417_pterm_receive(const struct pit417_pterm *link, char *data,
+    size_t capacity, size_t expected, size_t *received)
+{
+    if (expected > capacity || expected > PIT417_PTERM_MAX_PAYLOAD)
+        return false;
+
+    unsigned failures = 0;
+    while (failures < PTERM_RETRY_LIMIT) {
+        char length[2];
+        bool have_length = find_byte(link, PTERM_START)
+            && read_bytes(link, length, sizeof length);
+        size_t size = have_length ? read_le16(length) : 0;
+        char body[PIT417_PTERM_MAX_PAYLOAD + 3];
+        bool valid = false;
+        if (size > PIT417_PTERM_MAX_PAYLOAD || size > capacity
+            || (expected && (!have_length || size != expected))) {
+            find_byte(link, PTERM_END);
+            ++failures;
+        } else if (have_length && read_bytes(link, body, size + 3)) {
+            valid = body[size + 2] == PTERM_END
+                && read_le16(body + size) == GET_CRC16(size, body);
+        }
+        char pair[2];
+        pair[0] = pair[1] = valid ? PTERM_ACK : PTERM_NAK;
+        if (!link->write_bytes(link->context, pair, sizeof pair))
+            return false;
+        if (valid) {
+            if (size)
+                memcpy(data, body, size);
+            if (received)
+                *received = size;
+            return true;
+        }
+        ++failures;
+    }
+    return false;
+}
+
+static int read_key(const struct pit417_pterm *link, bool *raw, uint32_t wait_ms)
+{
+    uint32_t start = now(link);
+    for (;;) {
+        uint32_t remaining = wait_ms;
+        if (wait_ms && wait_ms != UINT32_MAX) {
+            uint32_t elapsed = now(link) - start;
+            if (elapsed >= wait_ms)
+                return 0;
+            remaining -= elapsed;
+        }
+        /* Stock PIT polls serial input before its local keyboard or clock. */
+        int key = link->read_byte(link->context, link->poll_local_key ? 0 : remaining);
+        if (key < 0 && link->poll_local_key) {
+            int local = link->poll_local_key(link->context, raw);
+            if (local) {
+                if (local > 0 && link->key_activity)
+                    link->key_activity(link->context);
+                return local;
+            }
+            if (!remaining)
+                return 0;
+            if (remaining > 250)
+                remaining = 250;
+            key = link->read_byte(link->context, remaining);
+            if (key < 0)
+                continue;
+        }
+        if (key < 0) {
+            return wait_ms == UINT32_MAX ? -1 : 0;
+        }
+        if (key == PIT417_PTERM_PREFIX) {
+            char framed;
+            if (!pit417_pterm_receive(link, &framed, 1, 1, NULL))
+                return -1;
+            key = (unsigned char)framed;
+        } else if (!*raw) {
+            continue;
+        }
+        if (key) {
+            if (link->key_activity)
+                link->key_activity(link->context);
+            return key;
+        }
+    }
+}
+
+int pit417_pterm_key(const struct pit417_pterm *link, bool raw)
+{
+    return read_key(link, &raw, UINT32_MAX);
+}
+
+int pit417_pterm_poll_key(const struct pit417_pterm *link, uint32_t wait_ms)
+{
+    bool raw = false;
+    return read_key(link, &raw, wait_ms);
+}
+
+bool pit417_pterm_edit_line_echo(const struct pit417_pterm *link, char *text, size_t capacity,
+    bool digits, void (*echo)(void *, const char *, size_t), void *context)
+{
+    size_t length = strlen(text);
+    if (length >= capacity)
+        return false;
+    bool raw = true;
+    int key;
+    if (echo)
+        echo(context, text, length);
+    while ((key = read_key(link, &raw, UINT32_MAX)) >= 0) {
+        if (key == '\r')
+            return true;
+        size_t previous = length;
+        if (key == '\b') {
+            if (length)
+                text[--length] = '\0';
+        } else if (length + 1 < capacity && (digits ? key >= '0' && key <= '9'
+            : key >= 0x20 && key <= 0x7e)) {
+            text[length++] = (char)key;
+            text[length] = '\0';
+        }
+        if (echo && length != previous)
+            echo(context, text, length);
+    }
+    return false;
+}
+
+bool pit417_pterm_edit_line(const struct pit417_pterm *link, char *text, size_t capacity, bool digits)
+{
+    return pit417_pterm_edit_line_echo(link, text, capacity, digits, NULL, NULL);
+}
+
+enum pit417_pterm_activation pit417_pterm_activate(const struct pit417_pterm *link)
+{
+    char request;
+    if (!pit417_pterm_receive(link, &request, 1, 1, NULL))
+        return PIT417_PTERM_FAILED;
+    if (request != PIT417_PTERM_PREFIX)
+        return PIT417_PTERM_ANSI;
+
+    /* The advisory word and string are consumed but do not select a mode. */
+    char word[2], advisory[PIT417_PTERM_MAX_PAYLOAD];
+    if (!pit417_pterm_receive(link, word, sizeof word, sizeof word, NULL)
+        || !pit417_pterm_receive(link, advisory, sizeof advisory, 0, NULL)
+        || !pit417_pterm_send(link, "Y", 1)
+        || !pit417_pterm_send(link, "Y", 1)
+        || !pit417_pterm_receive(link, word, sizeof word, sizeof word, NULL))
+        return PIT417_PTERM_FAILED;
+    if (read_le16(word) == PTERM_VERSION)
+        return pit417_pterm_send(link, "Y", 1) ? PIT417_PTERM_ACTIVE : PIT417_PTERM_FAILED;
+
+    /* The session displays the rejection before waiting for dismissal. */
+    return pit417_pterm_send(link, "N", 1) ? PIT417_PTERM_REJECTED : PIT417_PTERM_FAILED;
+}

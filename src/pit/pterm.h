@@ -1,0 +1,54 @@
+#ifndef PIT417_PTERM_H
+#define PIT417_PTERM_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define PIT417_PTERM_MAX_PAYLOAD 512
+#define PIT417_PTERM_PREFIX 0x05
+
+struct pit417_pterm {
+    void *context;
+    uint32_t (*milliseconds)(void *context);
+    /* One byte or a negative value on timeout/disconnect. UINT32_MAX waits indefinitely. */
+    int (*read_byte)(void *context, uint32_t wait_ms);
+    bool (*write_bytes)(void *context, const char *data, size_t size);
+    /* Return a local key, zero, or -1 to stop. A dialog can clear raw input. */
+    int (*poll_local_key)(void *context, bool *raw);
+    void (*key_activity)(void *context);
+};
+
+extern const struct pit417_pterm pit417_pterm_opendoors;
+
+enum pit417_pterm_activation {
+    PIT417_PTERM_FAILED,
+    PIT417_PTERM_ANSI,
+    PIT417_PTERM_REJECTED,
+    PIT417_PTERM_ACTIVE
+};
+
+bool pit417_pterm_send(const struct pit417_pterm *, const char *, size_t);
+bool pit417_pterm_send_byte(const struct pit417_pterm *, uint8_t);
+bool pit417_pterm_send_word(const struct pit417_pterm *, uint16_t);
+bool pit417_pterm_send_dword(const struct pit417_pterm *, uint32_t);
+bool pit417_pterm_send_string(const struct pit417_pterm *, const char *);
+bool pit417_pterm_announce_byte(const struct pit417_pterm *, uint8_t);
+/* Announce a fallback at the end of a key wait. A simultaneous legacy key
+ * wins and is returned. Zero means the fallback was acknowledged. */
+int pit417_pterm_timeout_key(const struct pit417_pterm *, uint8_t);
+bool pit417_pterm_event(const struct pit417_pterm *, uint8_t);
+/* A nonzero expected size selects the stock typed-frame receive. */
+bool pit417_pterm_receive(const struct pit417_pterm *, char *, size_t capacity,
+    size_t expected, size_t *received);
+/* Returns -1 if the key exchange fails. Raw fields accept either form. */
+int pit417_pterm_key(const struct pit417_pterm *, bool raw);
+/* A timed key wait returns zero if no complete key was started. */
+int pit417_pterm_poll_key(const struct pit417_pterm *, uint32_t wait_ms);
+bool pit417_pterm_edit_line(const struct pit417_pterm *, char *, size_t capacity, bool digits);
+bool pit417_pterm_edit_line_echo(const struct pit417_pterm *, char *, size_t capacity, bool digits,
+    void (*echo)(void *, const char *, size_t), void *context);
+/* The opening prompt has already consumed the raw activation byte. */
+enum pit417_pterm_activation pit417_pterm_activate(const struct pit417_pterm *);
+
+#endif
