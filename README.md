@@ -164,6 +164,10 @@ from Synchronet's `exec` directory and select a program section when prompted.
 jsexec install-xtrn ../xtrn/pit
 ```
 
+The PIT uses ANSI for its opening screen, including the PTERM invitation.
+The recipe sets **Execution Requirements** to `ANSI AND (CP437 OR UTF8)`.
+If you already registered the door, set that field in SCFG.
+
 The recipe uses `BBSDEV.DRP` when Synchronet supports it. The drop file tells
 OpenDoors whether to send CP437 or translate the ANSI display to UTF-8. The
 recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass through
