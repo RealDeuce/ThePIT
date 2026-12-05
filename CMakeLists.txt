@@ -38,7 +38,7 @@ function(pit_add_opendoors)
     # Build the OpenDoors targets PIT uses and leave dependency install rules out.
     set_property(DIRECTORY "${opendoors_BINARY_DIR}" PROPERTY EXCLUDE_FROM_ALL TRUE)
     if(CMAKE_SYSTEM_NAME STREQUAL "DOS")
-        add_library(OpenDoors::Static ALIAS opendoors_dos32r)
+        add_library(OpenDoors::Static ALIAS opendoors_dos32s)
     endif()
 endfunction()
 
@@ -47,7 +47,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "DOS")
         message(FATAL_ERROR "The DOS build requires 32-bit Open Watcom (wcl386)")
     endif()
     pit_add_opendoors()
-    add_compile_options(-3r -za99 -j)
+    # Older Watcom DOS graphics libraries only export the stack ABI.
+    add_compile_options(-3s -za99 -j)
 else()
     pit_add_opendoors()
     set(CMAKE_C_STANDARD 99)
