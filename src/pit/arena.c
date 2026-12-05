@@ -2788,8 +2788,7 @@ static enum pit417_live_result live_weapon(struct arena *arena, const struct pit
 {
     const struct equipment *weapon = ranged ? &arena->ranged : &arena->melee;
     struct actor *peer = &arena->actors[0];
-    if (arena->session->pterm && ranged && !weapon->projectile)
-        return publish_live_pass(arena, match, record);
+    /* PTERM 4.17 asks for a direction on Fire even without a ranged weapon. */
     int direction = read_attack_direction(arena, 2000);
     if (arena->wire_failed)
         return LIVE_ERROR;
