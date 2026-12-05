@@ -1466,7 +1466,8 @@ static bool sign_up_pterm(struct session *session, const char *login, const stru
 
     char alias[PIT417_PLAYER_NAME_SIZE];
     for (;;) {
-        strcpy(alias, login);
+        /* The PTERM signup editor starts with an empty field. */
+        alias[0] = '\0';
         if (!pit417_pterm_edit_field(session, alias, sizeof alias, false, 12, 41, 35, 14))
             return false;
         trim_alias(alias);
