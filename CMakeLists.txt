@@ -220,6 +220,9 @@ endif()
 
 install(DIRECTORY data/ DESTINATION . COMPONENT GameData PATTERN "LICENSE.DOC" EXCLUDE)
 install(DIRECTORY DESTINATION BATTLE COMPONENT GameData)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "DOS")
+    install(FILES synchronet/install-xtrn.ini DESTINATION . COMPONENT GameData)
+endif()
 
 if(BUILD_TESTING)
     add_executable(pit417_ega_test tests/ega.c src/pit/ega.c)

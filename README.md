@@ -149,3 +149,26 @@ needed when setting up graphics or editors in an existing installation.
 Run `control`, `pedit`, `pitedit`, and `pitbuild` while the door is offline.
 Run `pbull /ANSI PIT10.ANS` to generate an ANSI Top 10 bulletin. The door
 and utilities have the `.EXE` suffix on DOS and Windows.
+
+## Synchronet
+
+Install the native build into Synchronet's `xtrn/pit` directory. New native
+packages include `install-xtrn.ini` alongside the game. For an existing 4.18
+installation, save [install-xtrn.ini](synchronet/install-xtrn.ini) in the game
+directory.
+
+Choose **The PIT!** in Synchronet's External Program Setup menu, or run this
+from Synchronet's `exec` directory and select a program section when prompted.
+
+```sh
+jsexec install-xtrn ../xtrn/pit
+```
+
+Synchronet writes `DOOR32.SYS` in the node directory and passes that directory
+to The PIT. Leave The PIT's drop-file format at its default `DOOR.SYS` setting,
+which also recognizes `DOOR32.SYS` on native builds.
+
+The stock game is configured for BBS node 1. To open the game to more nodes,
+use `control` to enable multiline play, set the node count to cover your BBS
+node numbers, and assign an active configuration to each node that can launch
+the door.
