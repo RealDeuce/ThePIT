@@ -18,15 +18,6 @@
 #include <dirent.h>
 #endif
 
-#ifdef _MSC_VER
-#ifndef S_ISREG
-#define S_ISREG(mode) (((mode) & _S_IFMT) == _S_IFREG)
-#endif
-#ifndef S_ISDIR
-#define S_ISDIR(mode) (((mode) & _S_IFMT) == _S_IFDIR)
-#endif
-#endif
-
 bool pit417_editor_filename(const char *name, const char *extension)
 {
     const char *dot = strchr(name, '.');

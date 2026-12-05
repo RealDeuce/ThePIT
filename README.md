@@ -62,6 +62,8 @@ or X11 on FreeBSD and Linux, and Quartz on macOS. The SDL display backend
 is reserved for targets without a native display backend. On an SDL-only
 build, select it with `OPENDOORS_LOCAL_DISPLAY=sdl`. The installer puts
 `opendoors-local-display` next to `pit` on builds that need a helper.
+For an ANSI-only build on a machine without desktop development headers,
+configure with `-DOPENDOORS_BUILD_LOCAL_DISPLAY=OFF`.
 
 ## Windows with MinGW-w64
 

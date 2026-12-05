@@ -8,10 +8,6 @@
 #include "live.h"
 #include "players.h"
 
-#ifndef S_ISDIR
-#define S_ISDIR(mode) (((mode) & _S_IFMT) == _S_IFDIR)
-#endif
-
 static void battle_name(const struct pit417_live *match, char name[13])
 {
     snprintf(name, 13, "MB%03u%03u.BTL", match->node[0], match->node[1]);

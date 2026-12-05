@@ -64,6 +64,13 @@
 	#include <windows.h>		/* OF_SHARE_ */
 	#include <share.h>			/* SH_DENY */
 
+	#ifndef S_ISREG
+	#define S_ISREG(mode)			(((mode) & _S_IFMT) == _S_IFREG)
+	#endif
+	#ifndef S_ISDIR
+	#define S_ISDIR(mode)			(((mode) & _S_IFMT) == _S_IFDIR)
+	#endif
+
 	#ifndef SH_DENYNO
 	#define SH_DENYNO			OF_SHARE_DENY_NONE
 	#define SH_DENYWR			OF_SHARE_DENY_WRITE
