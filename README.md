@@ -164,9 +164,16 @@ from Synchronet's `exec` directory and select a program section when prompted.
 jsexec install-xtrn ../xtrn/pit
 ```
 
-Synchronet writes `DOOR32.SYS` in the node directory and passes that directory
-to The PIT. Leave The PIT's drop-file format at its default `DOOR.SYS` setting,
-which also recognizes `DOOR32.SYS` on native builds.
+The recipe uses `BBSDEV.DRP` when Synchronet supports it. The drop file tells
+OpenDoors whether to send CP437 or translate the ANSI display to UTF-8. The
+recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass through
+intact. Builds with that mode but without `BBSDEV.DRP` use `DOOR32.SYS` with
+CP437 output. Keep The PIT's drop-file format set to its default `DOOR.SYS`
+for that fallback.
+
+If you already registered The PIT with `DOOR32.SYS` on a Synchronet version
+that supports `BBSDEV.DRP`, change the door's **BBS Drop File Type** to
+**BBSDEV.DRP** in SCFG and leave **Translate Character Set** set to **No**.
 
 The stock game is configured for BBS node 1. To open the game to more nodes,
 use `control` to enable multiline play, set the node count to cover your BBS
