@@ -772,10 +772,14 @@ static bool show_ega_opening(struct session *session, const char *login)
     return pit417_ega_draw(session, 3, false) && pit417_ega_show(session);
 }
 
-static void show_opening(struct session *session)
+static void show_opening(struct session *session, bool text_only)
 {
     struct pit417_text *screen = &session->screen;
-    if (!session->remote || screen->monochrome) {
+    if (text_only) {
+        pit417_text_write(screen, 1, 2, 2, "Press <Space Bar> to continue.", 78, true, 0x1f);
+        pit417_text_write(screen, 1, 3, 2, "", 78, false, 0x17);
+    }
+    if (text_only || !session->remote || screen->monochrome) {
         pit417_ansi_show(screen);
         pit417_screen_cursor(screen, 1, 1);
         return;
@@ -814,14 +818,20 @@ static void print_message(const char *message)
 
 static void pterm_handoff(struct session *session, bool normal)
 {
-    static const char reset[] = "\033[0;37;40m\033[2J";
+    static const char reset[] = "\033[0;37;40m";
+    static const char clear[] = "\033[2J";
     static const char returning[] = "RETURNING YOU TO THE SYSTEM...\r\n";
     od_control.od_cp437_to_utf8_out = session->pterm_utf8;
     if (!od_carrier())
         return;
     od_disp(reset, sizeof reset - 1, FALSE);
+    /* A zero time limit at login leaves PTERM's notice on the text screen. */
+    if (session->departure_event != PTERM_TIME_EXPIRED)
+        od_disp(clear, sizeof clear - 1, FALSE);
     if (normal)
         od_disp(returning, sizeof returning - 1, FALSE);
+    if (session->departure_event == PTERM_TIME_EXPIRED)
+        od_sleep(3000);
 }
 
 static void text_at(struct pit417_text *screen, int row, int col, const char *string, uint8_t attr)
@@ -3002,10 +3012,15 @@ static bool slow_logon(struct session *session)
 
 static bool registration(struct session *session)
 {
+    const char *heading = session->demo ? "DEMO VERSION" : "In Memorandum";
+    const char *second_line = session->demo ? "00000000" : "James Royal Berry (1967-1999)";
+    const char *third_line = session->demo ? "00/00/00" : "Doug Rhea (1963-2021)";
     const struct pit417_pterm *link = session->pterm;
-    if (link && (!pit417_pterm_send_string(link, session->demo ? "DEMO VERSION" : "FULL PLAY")
-        || !pit417_pterm_send_string(link, session->demo ? "00000000" : "")
-        || !pit417_pterm_send_string(link, session->demo ? "00/00/00" : "")
+    /* DOS PTERM shares this handshake with newer clients. Its heading holds
+     * 12 characters and its serial and date each hold 9, plus terminators. */
+    if (link && (!pit417_pterm_send_string(link, session->demo ? heading : "In Memoriam")
+        || !pit417_pterm_send_string(link, session->demo ? second_line : "J. Berry")
+        || !pit417_pterm_send_string(link, session->demo ? third_line : "Doug Rhea")
         || !pit417_pterm_send_word(link, PIT_RELEASE_NUMBER)))
         return false;
     struct pit417_text *screen = &session->screen;
@@ -3016,11 +3031,9 @@ static bool registration(struct session *session)
             ? "THE PIT v" PIT_VERSION " (Demo Version)" : "THE PIT v" PIT_VERSION, 14, 8);
         if (!pit417_ega_font(session->ega, "CHG9.FNT"))
             return false;
-        pit417_ega_label(session->ega, 1, 223, 94, 0, session->demo ? "DEMO VERSION" : "FULL PLAY", 12, 12);
-        if (session->demo) {
-            pit417_ega_label(session->ega, 1, 223, 105, 0, "00000000", 12, 12);
-            pit417_ega_label(session->ega, 1, 223, 116, 0, "00/00/00", 12, 12);
-        }
+        pit417_ega_label(session->ega, 1, 223, 94, 0, heading, 12, 12);
+        pit417_ega_label(session->ega, 1, 223, 105, 0, second_line, 12, 12);
+        pit417_ega_label(session->ega, 1, 223, 116, 0, third_line, 12, 12);
         if (!pit417_ega_show(session))
             return false;
     } else if (pit417_text_visible(screen)) {
@@ -3029,11 +3042,9 @@ static bool registration(struct session *session)
             return false;
         text_at(screen, 2, 3, session->demo ? "THE PIT v" PIT_VERSION " (Demo Version)"
             : "THE PIT v" PIT_VERSION "   ", 78);
-        text_at(screen, 6, 22, session->demo ? "DEMO VERSION" : "FULL PLAY", 75);
-        if (session->demo) {
-            text_at(screen, 7, 22, "00000000", 75);
-            text_at(screen, 8, 22, "00/00/00", 75);
-        }
+        text_at(screen, 6, 22, heading, 75);
+        text_at(screen, 7, 22, second_line, 75);
+        text_at(screen, 8, 22, third_line, 75);
         pit417_ansi_show(screen);
     }
     bool fast;
@@ -3819,9 +3830,9 @@ static void before_exit(void)
     }
 }
 
-static enum pit417_pterm_activation read_opening(struct session *session)
+static enum pit417_pterm_activation read_opening(struct session *session, bool text_only)
 {
-    if (!session->remote)
+    if (text_only || !session->remote)
         return pit417_ansi_answer(" ") ? PIT417_PTERM_ANSI : PIT417_PTERM_FAILED;
 
     tODInputEvent event;
@@ -3857,8 +3868,10 @@ static enum pit417_pterm_activation read_opening(struct session *session)
     return PIT417_PTERM_FAILED;
 }
 
-static const char *play(struct session *session, bool local)
+static const char *play(struct session *session, const struct options *options)
 {
+    bool local = options->mode != LAUNCH_BBS;
+    bool text_only = local && options->local_text;
     char login[36] = "";
     if (local) {
         pit417_ega_begin(session);
@@ -3902,9 +3915,9 @@ static const char *play(struct session *session, bool local)
         if (!show_ega_opening(session, login))
             return "Cannot display the 4.17 EGA opening scene.";
     } else {
-        show_opening(session);
+        show_opening(session, text_only);
     }
-    enum pit417_pterm_activation activation = read_opening(session);
+    enum pit417_pterm_activation activation = read_opening(session, text_only);
     if (activation == PIT417_PTERM_FAILED)
         return "Cannot complete the 4.17 opening prompt.";
     if (activation == PIT417_PTERM_REJECTED)
@@ -3968,6 +3981,7 @@ static const char *play(struct session *session, bool local)
         if (!pit417_pterm_send_dword(link, seconds_left))
             return "Cannot send the 4.17 PTERM time limit.";
         if (seconds_left == 0) {
+            session->departure_event = PTERM_TIME_EXPIRED;
             if (session->screen.operator_view) {
                 clear_startup_screen(&session->screen);
                 text_at(&session->screen, 1, 1, "<[ YOU HAVE NO TIME LEFT IN THE PIT! ]>", 15);
@@ -4124,7 +4138,7 @@ int main(int argc, char **argv)
             start_operator_display(session);
             od_control.od_before_exit = before_exit;
             od_control.od_time_msg_func = time_notice;
-            error = play(session, options.mode != LAUNCH_BBS);
+            error = play(session, &options);
             if (session->pterm_ended)
                 error = session->pterm_end_failed ? "Cannot complete the 4.17 PTERM departure." : NULL;
             if (error)
