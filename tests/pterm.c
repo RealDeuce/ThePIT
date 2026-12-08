@@ -158,6 +158,22 @@ static bool resume_editor_after_chat(void)
         && output_is(&stream, "\x06\x06\x06\x06", 4);
 }
 
+static bool raw_and_framed_keys(void)
+{
+    /* Outside an editor, serial noise and a music object are consumed
+     * before the announced key. Inside an editor, ESC is an ordinary byte
+     * and ENQ still introduces a frame. */
+    static const char input[] = "x\x1b[MABC\x0e\x05\x18\x01\x00" "a\x6e\x1e\x04"
+        "\x1b\x18\x05\x18\x01\x00\x0d\x02\x1e\x04" "Z";
+    struct stream stream = {INPUT_BYTES(input)};
+    struct pit417_pterm link = connection(&stream);
+    return pit417_pterm_key(&link, false) == 'a'
+        && pit417_pterm_key(&link, true) == 0x1b
+        && pit417_pterm_key(&link, true) == 0x18
+        && pit417_pterm_key(&link, true) == '\r'
+        && stream.remaining == 1 && output_is(&stream, "\x06\x06\x06\x06", 4);
+}
+
 static bool receive_retry(void)
 {
     static const char bad_crc[] = "\x18\x01\x00\x05\xff\x1e\x04"
@@ -258,6 +274,10 @@ int main(void)
     }
     if (!resume_editor_after_chat()) {
         fputs("PTERM editor did not resume with framed input\n", stderr);
+        return 1;
+    }
+    if (!raw_and_framed_keys()) {
+        fputs("PTERM raw and framed key boundaries failed\n", stderr);
         return 1;
     }
     if (!receive_retry()) {
