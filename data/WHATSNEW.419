@@ -3,6 +3,29 @@
                         THE PIT v4.19 - WHATS NEW
                         ~~~~~~~~~~~~~~~~~~~~~~~~
 
+CHANGES MADE
+~~~~~~~~~~~~
+
+        1) SYNCHRONET INSTALLATION
+           ~~~~~~~~~~~~~~~~~~~~~~~
+                Native packages include install-xtrn.ini for
+                Synchronet's External Program Setup. The installer
+                selects BBSDEV.DRP when available and DOOR32.SYS
+                otherwise. It requires ANSI with CP437 or UTF-8 and
+                uses Untranslated I/O for PIT Terminal.
+
+        2) REGISTRATION SCREEN
+           ~~~~~~~~~~~~~~~~~~~
+                The full version now honors James Royal Berry and
+                Doug Rhea on the registration screen.
+
+        3) PIT TERMINAL PROTOCOL REFERENCE
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                The source distribution includes a protocol guide and
+                an index of the data exchanged by the v4.17 DOS door
+                and PIT Terminal. See docs/pterm-protocol.md.
+
+
 BUGS FIXED
 ~~~~~~~~~~
 
@@ -11,5 +34,26 @@ BUGS FIXED
                 Each spin now gives all 38 pockets an equal chance.
                 The wheel advances 11 to 48 steps in ANSI and 20 to
                 57 steps in PIT Terminal and local graphics.
+
+        2) LIVE PIT TERMINAL DUELS
+           ~~~~~~~~~~~~~~~~~~~~~~~
+                Choosing Fire without a ranged weapon could stall a
+                live duel. PIT now accepts the direction and passes
+                the turn to the other player.
+
+        3) PIT TERMINAL SIGNUP
+           ~~~~~~~~~~~~~~~~~~~
+                New players now start with an empty alias field.
+                Typing and Backspace edit the same name that PIT saves.
+
+        4) LOCAL TEXT MODE
+           ~~~~~~~~~~~~~~~
+                PIT /LOCAL /TEXT now stays in ANSI when the player
+                presses Space at the opening screen.
+
+        5) PIT TERMINAL TIME LIMIT
+           ~~~~~~~~~~~~~~~~~~~~~~~
+                A caller with no time left can now read the notice
+                before PIT returns control to the BBS.
 
 
