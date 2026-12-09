@@ -707,11 +707,11 @@ static bool spin_wheel(struct gambling_game *game, int *multiplier)
     const struct pit417_pterm *link = game->session->pterm;
     struct pit417_text *screen = &game->session->screen;
     struct roulette_wheel *wheel = &game->state.wheel;
-    bool remote = od_control.baud && !od_control.od_force_local;
-    unsigned steps = remote && !link ? 11 + xp_random(10) : 20 + xp_random(19);
+    struct pit417_ega *ega = game->session->ega;
+    unsigned minimum_steps = (link || ega) ? 20 : 11;
+    unsigned steps = minimum_steps + xp_random(WHEEL_POCKETS);
     if (link && !pit417_pterm_send_byte(link, steps))
         return false;
-    struct pit417_ega *ega = game->session->ega;
     if (ega) {
         uint32_t start = pit417_ansi_session_milliseconds();
         for (unsigned tick = 0; tick < 3 * steps; ++tick) {
