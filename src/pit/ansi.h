@@ -109,6 +109,7 @@ bool pit417_arena(struct session *session);
 enum pit417_player_result pit417_offline_challenge(struct session *session,
     const struct pit417_rank_row *target, uint16_t revision);
 bool pit417_release_rival(struct session *session);
+bool pit417_arena_has_save_decision(const struct session *session);
 const struct pit417_battle_save *pit417_interrupt_arena(struct session *session);
 bool pit417_resume_arena(struct session *session);
 bool pit417_ambushes(struct session *session, bool *village_redraw);

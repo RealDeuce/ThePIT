@@ -56,4 +56,10 @@ BUGS FIXED
                 A caller with no time left can now read the notice
                 before PIT returns control to the BBS.
 
+        6) PIT TERMINAL BATTLE TIMEOUT
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                When time runs out during a Dark Avenger or assassin
+                ambush or an offline challenge, PIT returns to the BBS
+                after PIT Terminal acknowledges the timeout.
+
 

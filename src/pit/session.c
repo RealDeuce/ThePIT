@@ -3656,11 +3656,12 @@ static int poll_pterm_local_key(void *context, bool *raw)
 
     session->pterm_end_event = event;
     session->pterm_ended = true;
-    bool battle = session->active_arena != NULL;
+    /* Original PTERM reads the decision only in ordinary and resumed Arena fights. */
+    bool send_decision = pit417_arena_has_save_decision(session);
     bool saved = finish_session(session, od_control.user_timelimit, false, true);
     bool retained = session->player.bytes[PIT417_PROFILE_STATE] == 2;
     bool closed = pit417_pterm_event(session->pterm, event)
-        && (!battle || pit417_pterm_send_byte(session->pterm, retained));
+        && (!send_decision || pit417_pterm_send_byte(session->pterm, retained));
     session->pterm_end_failed = !saved || !closed;
     return -1;
 }

@@ -2245,7 +2245,9 @@ static bool finish_battle(struct arena *arena, enum arena_outcome outcome,
 {
     struct session *session = arena->session;
     bool comment = session->rival_active && outcome == ARENA_VICTORY;
-    if (!settle_battle(arena, outcome))
+    /* PTERM can request a save decision until the mercy notice is dismissed. */
+    bool pending_mercy = session->pterm && outcome == ARENA_MERCY;
+    if (!pending_mercy && !settle_battle(arena, outcome))
         return false;
     if (comment) {
         char taunt[PIT417_PLAYER_NAME_SIZE] = "";
@@ -2293,7 +2295,7 @@ static bool finish_battle(struct arena *arena, enum arena_outcome outcome,
         set_combat_message(arena, 52, "Your Opponent(s) let you go...<Any Key>");
         draw_arena(arena, false);
         if (session->pterm)
-            return pit417_dismiss(session, 22, 77);
+            return pit417_dismiss(session, 22, 77) && settle_battle(arena, outcome);
         pit417_ansi_key_at(22, 77);
     } else if (outcome == ARENA_ESCAPE) {
         strcpy(notice, arena->message);
@@ -3798,6 +3800,11 @@ static void pack_battle(struct arena *arena)
     memcpy(player + PLAYER_MELEE, arena->melee.record, PIT417_MELEE_SIZE);
     memcpy(player + PLAYER_RANGED, arena->ranged.record, PIT417_RANGED_SIZE);
     memcpy(player + PLAYER_ARMOR, arena->armor.record, PIT417_ARMOR_SIZE);
+}
+
+bool pit417_arena_has_save_decision(const struct session *session)
+{
+    return session->active_arena && !session->active_arena->ambush && !session->rival_active;
 }
 
 const struct pit417_battle_save *pit417_interrupt_arena(struct session *session)
