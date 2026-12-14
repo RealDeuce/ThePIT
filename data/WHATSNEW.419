@@ -48,9 +48,16 @@ CHANGES MADE
            ~~~~~~~~~~~~~~~~~~~~~~~
                 Native packages include install-xtrn.ini for
                 Synchronet's External Program Setup. The installer
-                selects BBSDEV.DRP when available and DOOR32.SYS
-                otherwise. It requires ANSI with CP437 or UTF-8 and
-                uses Untranslated I/O for PIT Terminal.
+                requires Untranslated I/O for PIT Terminal and sets
+                Execution Requirements to ANSI AND (CP437 OR UTF8).
+                It selects BBSDEV.DRP when available so the door can
+                send CP437 or UTF-8. The DOOR32.SYS fallback uses CP437.
+
+                For an existing entry, set Execution Requirements in
+                SCFG. If your BBS supports BBSDEV.DRP, select it as
+                the BBS Drop File Type and set Translate Character Set
+                to No. For DOOR32.SYS, keep the door's own drop-file
+                setting at DOOR.SYS.
 
         2) REGISTRATION SCREEN
            ~~~~~~~~~~~~~~~~~~~
@@ -61,7 +68,16 @@ CHANGES MADE
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 The source distribution includes a protocol guide and
                 an index of the data exchanged by the v4.17 DOS door
-                and PIT Terminal. See docs/pterm-protocol.md.
+                and PIT Terminal. The guide also explains how Immortal
+                promotion works with an existing Immortals list across
+                PIT releases. See docs/pterm-protocol.md.
+
+        4) ARENA LEVELING AND LOOT GUIDE
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                For the stock full game, docs/leveling-guide.md lists
+                Arena groups by player level, names the opponents that
+                carry each recommended item, and suggests when to move
+                on to the next group.
 
 
 
