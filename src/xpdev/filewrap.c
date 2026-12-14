@@ -164,9 +164,9 @@ int DLLCALL sopen(const char *fn, int sh_access, int share, ...)
 		return -1;
 
 	int access = sh_access & O_ACCMODE;
-	short type = F_WRLCK;
-	if (access == O_RDONLY || (access == O_RDWR && share == SH_DENYWR))
-		type = F_RDLCK;
+	/* POSIX requires a writable descriptor for a write lock. Read-only
+	 * opens can exclude writers but cannot exclude other POSIX readers. */
+	short type = access == O_RDONLY ? F_RDLCK : F_WRLCK;
 	if (set_file_lock(fd, type, 0, 0) == -1
 	    || ((sh_access & O_TRUNC) && ftruncate(fd, 0) == -1)) {
 		int error = errno;
@@ -236,11 +236,11 @@ int DLLCALL unlock(int file, long offset, long size)
 #endif	/* !Unix && (MSVC || MinGW) */
 
 #ifdef __unix__
-FILE *_fsopen(char *pszFilename, char *pszMode, int shmode)
+FILE *_fsopen(const char *pszFilename, const char *pszMode, int shmode)
 {
 	int file;
 	int Mode=0;
-	char *p;
+	const char *p;
 	
 	for(p=pszMode;*p;p++)  {
 		switch (*p)  {
@@ -275,7 +275,7 @@ FILE *_fsopen(char *pszFilename, char *pszMode, int shmode)
 			Mode=O_APPEND|O_WRONLY|O_CREAT;
 			break;
 		case 9:
-			Mode=O_RDWR|O_CREAT;
+			Mode=O_RDWR;
 			break;
 		case 10:
 			Mode=O_RDWR|O_CREAT|O_TRUNC;
@@ -293,6 +293,12 @@ FILE *_fsopen(char *pszFilename, char *pszMode, int shmode)
 		file=sopen(pszFilename,Mode,shmode);
 	if(file==-1)
 		return(NULL);
-	return(fdopen(file,pszMode));
+	FILE *stream = fdopen(file, pszMode);
+	if (!stream) {
+		int error = errno;
+		close(file);
+		errno = error;
+	}
+	return stream;
 }
 #endif

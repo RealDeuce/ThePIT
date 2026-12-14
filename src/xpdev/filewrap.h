@@ -100,18 +100,10 @@
 		#undef	O_DENYNONE
 		#define O_DENYNONE  (1<<31)	/* req'd for Baja/nopen compatibility */
 
-		#define SH_DENYNO	2          /* no locks */
-		#ifdef F_SANEWRLCKNO
-			#define SH_DENYRW	F_SANEWRLCKNO	   /* exclusive lock */
-		#else
-			#define SH_DENYRW	F_WRLCK	   /* exclusive lock */
-		#endif
-	
-		#ifdef F_SANERDLCKNO
-			#define SH_DENYWR   F_SANERDLCKNO    /* shareable lock */
-		#else
-			#define SH_DENYWR   F_RDLCK    /* shareable lock */
-		#endif
+		/* Share modes must stay distinct from one another on every kernel. */
+		#define SH_DENYRW   0x10
+		#define SH_DENYWR   0x20
+		#define SH_DENYNO   0x40
 
 		#ifndef SH_COMPAT
 			#define SH_COMPAT			0
@@ -157,7 +149,7 @@ extern "C" {
 #endif
 
 #if defined(__unix__)
-	DLLEXPORT FILE * DLLCALL _fsopen(char *pszFilename, char *pszMode, int shmode);
+	DLLEXPORT FILE * DLLCALL _fsopen(const char *pszFilename, const char *pszMode, int shmode);
 #endif
 
 DLLEXPORT time_t	DLLCALL filetime(int fd);

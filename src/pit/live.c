@@ -4,6 +4,7 @@
 
 #include "dirwrap.h"
 #include "filewrap.h"
+#include "genwrap.h"
 #include "packedio.h"
 #include "live.h"
 #include "players.h"
@@ -13,11 +14,11 @@ static void battle_name(const struct pit417_live *match, char name[13])
     snprintf(name, 13, "MB%03u%03u.BTL", match->node[0], match->node[1]);
 }
 
-static FILE *open_battle(const struct pit417_live *match)
+static FILE *open_battle(const struct pit417_live *match, bool create)
 {
     char name[13];
     battle_name(match, name);
-    FILE *file = pit417_open_locked_in("BATTLE", name, "r+b", 2);
+    FILE *file = pit417_open_shared_table("BATTLE", name, create, 2);
     if (file && setvbuf(file, NULL, _IONBF, 0) != 0) {
         pit417_close_locked(file, 0, 2);
         return NULL;
@@ -47,8 +48,7 @@ static bool write_record(FILE *file, const struct pit417_live_record *record)
 
 bool pit417_live_create(const struct pit417_live *match, const unsigned health[2])
 {
-    char folder[PIT417_PATH_SIZE], name[13], path[PIT417_PATH_SIZE];
-    battle_name(match, name);
+    char folder[PIT417_PATH_SIZE];
     if (!pit417_path(folder, NULL, "BATTLE", true))
         return false;
     if (MKDIR(folder) != 0) {
@@ -56,9 +56,7 @@ bool pit417_live_create(const struct pit417_live *match, const unsigned health[2
         if (stat(folder, &status) != 0 || !S_ISDIR(status.st_mode))
             return false;
     }
-    if (!pit417_path(path, folder, name, true))
-        return false;
-    FILE *file = fopen(path, "wb");
+    FILE *file = open_battle(match, true);
     if (!file)
         return false;
     struct pit417_live_record record = {{0}};
@@ -71,17 +69,27 @@ bool pit417_live_create(const struct pit417_live *match, const unsigned health[2
         write_le16(slot + LIVE_HEALTH, health[i]);
     }
     write_le16(record.bytes + LIVE_TURN, 1);
-    bool ok = write_record(file, &record);
-    if (fclose(file) != 0)
-        ok = false;
-    if (!ok)
-        remove(path);
-    return ok;
+    long size = filelength(fileno(file));
+    struct pit417_live_record previous;
+    bool existing = size == sizeof previous.bytes;
+    bool ok = size >= 0 && (!existing || fread(previous.bytes, 1, sizeof previous.bytes, file) == sizeof previous.bytes);
+    if (ok) {
+        ok = write_record(file, &record);
+        if (ok && size > (long)sizeof record.bytes)
+            ok = chsize(fileno(file), sizeof record.bytes) == 0;
+        if (!ok) {
+            if (existing)
+                write_record(file, &previous);
+            else
+                chsize(fileno(file), 0);
+        }
+    }
+    return pit417_close_locked(file, 0, 2) && ok;
 }
 
 bool pit417_live_load(const struct pit417_live *match, struct pit417_live_record *record)
 {
-    FILE *file = open_battle(match);
+    FILE *file = open_battle(match, false);
     if (!file)
         return false;
     bool ok = read_record(file, match, record);
@@ -100,7 +108,7 @@ static bool publish(FILE *file, struct pit417_live_record *record, const struct 
 
 enum pit417_live_result pit417_live_publish(const struct pit417_live *match, struct pit417_live_record *record)
 {
-    FILE *file = open_battle(match);
+    FILE *file = open_battle(match, false);
     if (!file)
         return LIVE_ERROR;
     struct pit417_live_record original;
@@ -118,7 +126,7 @@ enum pit417_live_result pit417_live_publish(const struct pit417_live *match, str
 enum pit417_live_result pit417_live_ack_weapon(const struct pit417_live *match, uint16_t sequence,
     const struct pit417_profile *player)
 {
-    FILE *file = open_battle(match);
+    FILE *file = open_battle(match, false);
     if (!file)
         return LIVE_ERROR;
     struct pit417_live_record original;
@@ -145,7 +153,7 @@ enum pit417_live_result pit417_live_ack_weapon(const struct pit417_live *match, 
 
 bool pit417_live_interrupt(const struct pit417_live *match, char status)
 {
-    FILE *file = open_battle(match);
+    FILE *file = open_battle(match, false);
     if (!file)
         return false;
     struct pit417_live_record original;
@@ -168,7 +176,27 @@ bool pit417_live_remove(const struct pit417_live *match)
 {
     char name[13], path[PIT417_PATH_SIZE];
     battle_name(match, name);
-    if (pit417_path(path, "BATTLE", name, false) && unlink(path) == 0)
-        return true;
-    return errno == ENOENT || errno == ENOTDIR;
+    if (!pit417_path(path, "BATTLE", name, false))
+        return errno == ENOENT || errno == ENOTDIR;
+    /* The invitation lock serializes create/remove. Drain the current
+     * record writer before removing its name. Windows requires a close
+     * before unlink, and a queued reader can briefly own the next handle. */
+    FILE *file = open_battle(match, false);
+    if (!file)
+        return errno == ENOENT || errno == ENOTDIR;
+#ifdef __unix__
+    bool ok = unlink(path) == 0 || errno == ENOENT;
+    pit417_close_locked(file, 0, 2);
+    return ok;
+#else
+    pit417_close_locked(file, 0, 2);
+    for (unsigned attempt = 0; attempt < 100; ++attempt) {
+        if (unlink(path) == 0 || errno == ENOENT)
+            return true;
+        if (errno != EACCES)
+            return false;
+        SLEEP(10);
+    }
+    return false;
+#endif
 }

@@ -23,19 +23,13 @@ enum { BULLETIN_ROWS = 10, BULLETIN_COLUMNS = 79, PERCENTAGE_SIZE = 24 };
 
 static FILE *open_bulletin(const char *path, bool multiline)
 {
+#ifdef __DOS__
     if (!multiline)
         return fopen(path, "wb");
-#ifdef __unix__
-    int fd = sopen(path, O_WRONLY | O_CREAT | O_TRUNC, SH_DENYWR, 0666);
-    if (fd == -1)
-        return NULL;
-    FILE *file = fdopen(fd, "wb");
-    if (!file)
-        close(fd);
-    return file;
 #else
-    return _fsopen(path, "wb", SH_DENYWR);
+    (void)multiline;
 #endif
+    return _fsopen(path, "wb", SH_DENYWR);
 }
 
 static bool divider(FILE *file, enum pit417_bulletin_mode mode, bool top, bool bottom)

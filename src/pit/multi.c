@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "OpenDoor.h"
+#include "filewrap.h"
 #include "packedio.h"
 #include "ansi.h"
 #include "ega.h"
@@ -51,10 +52,7 @@ static bool write_at(FILE *file, long offset, const char *bytes, size_t size)
 
 static FILE *open_table(const char *name, long size, long header, bool create)
 {
-    FILE *file = pit417_open_locked(name, "r+b", true, 0, header);
-    bool append = !file && create && errno == ENOENT;
-    if (append)
-        file = pit417_open_locked(name, "a+b", true, 0, header);
+    FILE *file = pit417_open_shared_table(NULL, name, create, header);
     if (!file)
         return NULL;
     long length = -1;
@@ -68,10 +66,12 @@ static FILE *open_table(const char *name, long size, long header, bool create)
                 break;
             length += (long)part;
         }
+        if (length != size)
+            chsize(fileno(file), 0);
     }
-    if (length != size || append) {
+    if (length != size) {
         pit417_close_locked(file, 0, header);
-        return length == size ? open_table(name, size, header, false) : NULL;
+        return NULL;
     }
     return file;
 }
@@ -173,13 +173,18 @@ done:
     return result;
 }
 
+static bool read_owned_node(FILE *file, const struct session *session, char row[NODE_SIZE])
+{
+    return read_at(file, node_offset(session->config.node), row, NODE_SIZE) && row[NODE_ONLINE]
+        && read_le16(row + NODE_PLAYER) == read_le16(session->saved.bytes + PIT417_PROFILE_NUMBER);
+}
+
 static bool update_local_node(FILE *file, const struct session *session, bool online, bool chat,
     bool challenges, int activity)
 {
     char header[NODE_HEADER], old[NODE_SIZE], row[NODE_SIZE];
     unsigned local = session->config.node;
-    bool ok = read_at(file, 0, header, sizeof header) && read_at(file, node_offset(local), old, sizeof old)
-        && old[NODE_ONLINE] && read_le16(old + NODE_PLAYER) == read_le16(session->saved.bytes + PIT417_PROFILE_NUMBER);
+    bool ok = read_at(file, 0, header, sizeof header) && read_owned_node(file, session, old);
     if (ok) {
         memcpy(row, old, sizeof row);
         row[NODE_ONLINE] = online;
@@ -278,14 +283,20 @@ static bool release_invitation(struct session *session, FILE *nodes, char reason
 
 FILE *pit417_multiline_lock_nodes(const struct session *session)
 {
-    return session->online ? open_nodes(false) : NULL;
+    FILE *file = session->online ? open_nodes(false) : NULL;
+    char row[NODE_SIZE];
+    /* CONTROL may have cleared this slot, or another player claimed it. */
+    if (file && !read_owned_node(file, session, row)) {
+        pit417_close_locked(file, 0, NODE_HEADER);
+        return NULL;
+    }
+    return file;
 }
 
 bool pit417_multiline_page_pending(const struct session *session, FILE *nodes, bool *pending)
 {
     char row[NODE_SIZE];
-    if (!read_at(nodes, node_offset(session->config.node), row, sizeof row)
-        || !row[NODE_ONLINE] || read_le16(row + NODE_PLAYER) != read_le16(session->saved.bytes + PIT417_PROFILE_NUMBER))
+    if (!read_owned_node(nodes, session, row))
         return false;
     *pending = row[NODE_ACTIVITY] == 'P';
     return true;

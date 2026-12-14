@@ -3163,7 +3163,12 @@ static bool save_departure(struct session *session, int remaining, bool hangup, 
     const struct pit417_battle_save *battle = pit417_interrupt_arena(session);
     bool released = pit417_release_rival(session);
     FILE *node = pit417_multiline_lock_nodes(session);
-    bool reloaded = pit417_multiline_reload_defeated(session, node);
+    if (session->online && !node)
+        return false;
+    if (!pit417_multiline_reload_defeated(session, node)) {
+        pit417_multiline_depart(session, node, remaining, hangup || (forced && remaining > 0));
+        return false;
+    }
     prepare_departure(session, remaining, hangup);
     enum pit417_player_result result = pit417_depart_player(session->config.multiline,
         &session->saved, &session->player, battle);
@@ -3180,7 +3185,7 @@ static bool save_departure(struct session *session, int remaining, bool hangup, 
     bool offline = pit417_multiline_depart(session, node, remaining, hangup || (forced && remaining > 0));
     if (result == PIT417_PLAYER_OK && session->logged_arrival)
         pit417_ansi_log_event(session, "exited", NULL);
-    return released && reloaded && result == PIT417_PLAYER_OK && offline;
+    return released && result == PIT417_PLAYER_OK && offline;
 }
 
 static void write_departure_bulletins(const struct session *session)

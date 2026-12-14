@@ -1,5 +1,6 @@
 #include "edfiles.h"
 
+#include <ctype.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -101,26 +102,42 @@ static bool move_editor_file(const char *from, const char *to, bool replace,
 }
 #endif
 
+static bool staging_path(char temp[PIT417_PATH_SIZE], const char *dir, const char *name)
+{
+    char staging[13];
+    const char *dot = strchr(name, '.');
+    snprintf(staging, sizeof staging, "%.*s.$$$", dot ? (int)(dot - name) : 8, name);
+    for (char *p = staging; *p; ++p)
+        *p = (char)toupper((unsigned char)*p);
+    return pit417_path(temp, dir, staging, true);
+}
+
 /* Reserve the stage before checking for concurrent edits of the original. */
 bool pit417_editor_write_file(const char *dir, const char *name, const char *bytes,
     size_t size, bool replace, const char *original)
 {
-    char path[PIT417_PATH_SIZE], temp[PIT417_PATH_SIZE], staging[13];
+    char path[PIT417_PATH_SIZE], temp[PIT417_PATH_SIZE];
     struct stat status;
     if (!pit417_path(path, dir, name, true))
         return false;
     bool exists = stat(path, &status) == 0;
     if (exists ? !replace || !S_ISREG(status.st_mode) : errno != ENOENT)
         return false;
-    const char *dot = strchr(name, '.');
-    snprintf(staging, sizeof staging, "%.*s.$$$", dot ? (int)(dot - name) : 8, name);
-    if (!pit417_path(temp, dir, staging, true))
+    if (!staging_path(temp, dir, name))
         return false;
     int fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_BINARY,
         exists ? status.st_mode & 0777 : S_IREAD | S_IWRITE);
     if (fd < 0)
         return false;
-    bool ok = !original || same_record(path, original, size);
+    /* A different process may have published a DOS case variant while we
+     * were reserving the staging name on a case-sensitive filesystem. */
+    bool ok = pit417_path(path, dir, name, true);
+    if (ok) {
+        exists = stat(path, &status) == 0;
+        ok = exists ? replace && S_ISREG(status.st_mode) : errno == ENOENT;
+    }
+    if (ok && original)
+        ok = same_record(path, original, size);
     for (size_t remaining = size; ok && remaining;) {
         unsigned chunk = remaining < 16384 ? (unsigned)remaining : 16384;
         long written = write(fd, bytes, chunk);
@@ -144,8 +161,9 @@ bool pit417_editor_write_file(const char *dir, const char *name, const char *byt
 #elif defined(__DOS__)
         if (exists) {
             char backup[PIT417_PATH_SIZE];
-            strcpy(staging + (strlen(staging) - 4), ".CBK");
-            ok = pit417_path(backup, dir, staging, true) && stat(backup, &status) != 0
+            char backup_name[13];
+            snprintf(backup_name, sizeof backup_name, "%.*s.CBK", (int)strcspn(name, "."), name);
+            ok = pit417_path(backup, dir, backup_name, true) && stat(backup, &status) != 0
                 && errno == ENOENT && move_editor_file(path, backup, false, &snapshot);
             if (ok) {
                 ok = move_editor_file(temp, path, false, NULL);
@@ -160,18 +178,29 @@ bool pit417_editor_write_file(const char *dir, const char *name, const char *byt
         ok = replace ? rename(temp, path) == 0 : link(temp, path) == 0;
 #endif
     }
-    remove(temp);
+    /* A successful rename hands the staging name to the next writer. */
+#if !defined(_WIN32) && !defined(__DOS__)
+    if (!replace || !ok)
+#else
+    if (!ok)
+#endif
+        remove(temp);
     return ok;
 }
 
 bool pit417_editor_remove_file(const char *dir, const char *name)
 {
-    char path[PIT417_PATH_SIZE];
-    if (!pit417_path(path, dir, name, false))
-        return errno == ENOENT;
-    if (unlink(path) == 0)
-        return true;
-    return errno == ENOENT;
+    char path[PIT417_PATH_SIZE], temp[PIT417_PATH_SIZE];
+    if (!staging_path(temp, dir, name))
+        return false;
+    int fd = open(temp, O_WRONLY | O_CREAT | O_EXCL | O_BINARY, S_IREAD | S_IWRITE);
+    if (fd < 0)
+        return false;
+    bool ok = pit417_path(path, dir, name, false)
+        ? unlink(path) == 0 || errno == ENOENT : errno == ENOENT;
+    if (close(fd) != 0)
+        ok = false;
+    return remove(temp) == 0 && ok;
 }
 
 struct directory_search {

@@ -20,6 +20,18 @@ static FILE *open_player_file(const char *name, const char *mode, bool multiline
 #endif
 }
 
+static FILE *open_profile_reader(bool multiline)
+{
+    /* Read exactly the locked record. Read-ahead can cross into another
+     * writer's range and cache stale bytes for the next record. */
+    FILE *file = open_player_file("PLAYER.DAT", "rb", multiline);
+    if (file && multiline && setvbuf(file, NULL, _IONBF, 0) != 0) {
+        fclose(file);
+        return NULL;
+    }
+    return file;
+}
+
 static bool lock_range(FILE *file, long offset, long length)
 {
     if (length == 0)
@@ -50,16 +62,34 @@ FILE *pit417_open_locked(const char *name, const char *mode, bool multiline, lon
     return lock_opened(open_player_file(name, mode, multiline), offset, length);
 }
 
-FILE *pit417_open_locked_in(const char *directory, const char *name, const char *mode, long length)
+/* O_CREAT without O_TRUNC or O_APPEND lets the lock owner initialize or
+ * repair a shared table without an unlocked truncate or a second open. */
+FILE *pit417_open_shared_table(const char *directory, const char *name, bool create, long length)
 {
     char path[PIT417_PATH_SIZE];
-    if (!pit417_path(path, directory, name, mode[0] != 'r'))
+    if (!pit417_path(path, directory, name, create))
         return NULL;
-#ifdef __DOS__
-    return lock_opened(_fsopen(path, mode, SH_DENYNO), 0, length);
+    int flags = O_RDWR | O_BINARY | (create ? O_CREAT : 0);
+#ifdef __unix__
+    int fd = open(path, flags, 0666);
 #else
-    return lock_opened(fopen(path, mode), 0, length);
+    int share = SH_DENYNO;
+#ifdef __DOS__
+    if (!length)
+        share = SH_COMPAT;
 #endif
+    int fd = sopen(path, flags, share, S_IREAD | S_IWRITE);
+#endif
+    if (fd < 0)
+        return NULL;
+    FILE *file = fdopen(fd, "r+b");
+    if (!file) {
+        int error = errno;
+        close(fd);
+        errno = error;
+        return NULL;
+    }
+    return lock_opened(file, 0, length);
 }
 
 static void unlock_range(FILE *file, long offset, long length)
@@ -68,10 +98,18 @@ static void unlock_range(FILE *file, long offset, long length)
         unlock(fileno(file), offset, length);
 }
 
-void pit417_close_locked(FILE *file, long offset, long length)
+bool pit417_close_locked(FILE *file, long offset, long length)
 {
-    unlock_range(file, offset, length);
-    fclose(file);
+#ifdef __DOS__
+    bool flushed = fflush(file) == 0;
+    bool unlocked = !length || unlock(fileno(file), offset, length) == 0;
+    return fclose(file) == 0 && flushed && unlocked;
+#else
+    /* fclose flushes before the OS releases this descriptor's locks. */
+    (void)offset;
+    (void)length;
+    return fclose(file) == 0;
+#endif
 }
 
 static long header_lock_size(bool multiline)
@@ -157,7 +195,7 @@ enum pit417_player_result pit417_check_player_alias(bool multiline, const char *
     unsigned count = read_le16(header.bytes + PIT417_HEADER_PLAYERS);
     enum pit417_player_result result = PIT417_PLAYER_OK;
     if (count) {
-        FILE *players = open_player_file("PLAYER.DAT", "rb", multiline);
+        FILE *players = open_profile_reader(multiline);
         result = PIT417_PLAYER_ERROR;
         if (players) {
             result = check_alias(players, count, 0, alias, multiline, true);
@@ -208,7 +246,7 @@ enum pit417_player_result pit417_find_player(bool multiline, const char *login,
             result = find_index(list, login, count, &number);
             pit417_close_locked(list, 0, list_lock);
             if (result == PIT417_PLAYER_OK) {
-                FILE *players = open_player_file("PLAYER.DAT", "rb", multiline);
+                FILE *players = open_profile_reader(multiline);
                 if (!players)
                     result = PIT417_PLAYER_ERROR;
                 else {
@@ -234,7 +272,7 @@ enum pit417_player_result pit417_get_player(bool multiline, unsigned number, str
         return PIT417_PLAYER_ERROR;
     enum pit417_player_result result = PIT417_PLAYER_NOT_FOUND;
     if (number && number <= read_le16(header.bytes + PIT417_HEADER_PLAYERS)) {
-        FILE *players = open_player_file("PLAYER.DAT", "rb", multiline);
+        FILE *players = open_profile_reader(multiline);
         result = PIT417_PLAYER_ERROR;
         if (players) {
             if (read_shared_profile(players, number, multiline, profile))
@@ -288,7 +326,7 @@ bool pit417_read_ranks(bool multiline, unsigned first, unsigned limit, struct pi
     }
     long size;
     FILE *rank = open_table("RANK.DAT", PIT417_RANK_SIZE, page->total, 2, &size, multiline);
-    FILE *players = page->count ? open_player_file("PLAYER.DAT", "rb", multiline) : NULL;
+    FILE *players = page->count ? open_profile_reader(multiline) : NULL;
     char revision[2];
     bool result = rank && fseek(rank, 0, SEEK_SET) == 0
         && fread(revision, 1, sizeof revision, rank) == sizeof revision;
@@ -635,7 +673,7 @@ enum pit417_player_result pit417_read_battle(bool multiline, const struct pit417
     enum pit417_player_result result = PIT417_PLAYER_ERROR;
     unsigned number = read_le16(previous->bytes + PIT417_PROFILE_NUMBER);
     if (number > 0 && number <= read_le16(header.bytes + PIT417_HEADER_PLAYERS)) {
-        FILE *players = open_player_file("PLAYER.DAT", "rb", multiline);
+        FILE *players = open_profile_reader(multiline);
         struct pit417_profile on_disk;
         if (players) {
             if (read_shared_profile(players, number, multiline, &on_disk)) {
@@ -1144,7 +1182,7 @@ bool pit417_read_roster(bool multiline, struct pit417_player_roster *roster)
     if (count) {
         long size, lock = multiline ? 2 : 0;
         FILE *list = open_table("PLAYER.LST", PIT417_PLAYER_INDEX_SIZE, count, 2, &size, multiline);
-        FILE *data = open_player_file("PLAYER.DAT", "rb", multiline);
+        FILE *data = open_profile_reader(multiline);
         roster->entries = calloc(count, sizeof *roster->entries);
         ok = list && data && roster->entries && fseek(list, 2, SEEK_SET) == 0;
         for (unsigned i = 0; ok && i < count; ++i) {

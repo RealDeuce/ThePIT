@@ -109,8 +109,8 @@ bool pit417_read_immortals(bool multiline, struct pit417_immortals *table);
 /* page->rows must have room for limit entries. */
 bool pit417_read_ranks(bool multiline, unsigned first, unsigned limit, struct pit417_rank_page *page);
 FILE *pit417_open_locked(const char *name, const char *mode, bool multiline, long offset, long length);
-FILE *pit417_open_locked_in(const char *directory, const char *name, const char *mode, long length);
-void pit417_close_locked(FILE *file, long offset, long length);
+FILE *pit417_open_shared_table(const char *directory, const char *name, bool create, long length);
+bool pit417_close_locked(FILE *file, long offset, long length);
 enum pit417_player_result pit417_save_pair(bool multiline, const struct pit417_profile *previous,
     struct pit417_profile *player, const struct pit417_profile *previous_rival, struct pit417_profile *rival,
     const uint16_t *rank_revision);

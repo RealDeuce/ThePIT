@@ -242,6 +242,13 @@ if(BUILD_TESTING)
         set_target_properties(pit417_pterm_test PROPERTIES OUTPUT_NAME ptermt)
     endif()
 
+    if(UNIX OR WIN32)
+        add_executable(pit417_locking_test tests/locking.c src/pit/live.c src/control/store.c)
+        target_include_directories(pit417_locking_test PRIVATE src/control)
+        target_link_libraries(pit417_locking_test PRIVATE pit417_editor)
+        add_test(NAME pit.file_locking COMMAND pit417_locking_test)
+    endif()
+
     if(WIN32)
         add_executable(pit417_winsock_launcher tests/wslaunch.c)
         target_link_libraries(pit417_winsock_launcher PRIVATE ws2_32)
