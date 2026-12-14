@@ -72,7 +72,7 @@ static int key(struct game_editor *app)
 static void background(struct game_editor *app)
 {
     scene(app, 1);
-    app->ui.text.pages[PIT_EDITOR_PAGE][24][19].character = '8';
+    pit417_editor_version(&app->ui, 25, 17);
 }
 
 static void notice(struct game_editor *app, const char *line)
@@ -1668,7 +1668,7 @@ int main(void)
     if (valid) {
         pit417_editor_init();
         scene(&app, 0);
-        app.ui.text.pages[PIT_EDITOR_PAGE][9][37].character = '8';
+        pit417_editor_version(&app.ui, 10, 35);
         key(&app);
         run_editor(&app);
     } else

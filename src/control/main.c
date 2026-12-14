@@ -41,7 +41,7 @@ static unsigned byte_at(const struct control *app, unsigned offset)
 static void background(struct control *app)
 {
     pit417_editor_scene(&app->ui, 1);
-    app->ui.text.pages[PIT_EDITOR_PAGE][24][18].character = '8';
+    pit417_editor_version(&app->ui, 25, 16);
 }
 
 static int confirm(struct control *app, unsigned index, const char *title, const char *value)
@@ -897,7 +897,7 @@ int main(void)
     pit417_editor_init();
 
     pit417_editor_scene(&app.ui, 0);
-    app.ui.text.pages[PIT_EDITOR_PAGE][9][37].character = '8';
+    pit417_editor_version(&app.ui, 10, 35);
     pit417_editor_input(&app.ui, 25, 80);
     main_screen(&app);
     fclose(app.ui.scenes);

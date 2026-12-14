@@ -67,7 +67,7 @@ static int key(struct pedit *app)
 static void background(struct pedit *app)
 {
     scene(app, 1);
-    app->ui.text.pages[PIT_EDITOR_PAGE][24][20].character = '8';
+    pit417_editor_version(&app->ui, 25, 18);
 }
 
 static void message(struct pedit *app, const char *text)
@@ -789,7 +789,7 @@ int main(void)
     app.multiline = config.multiline;
     pit417_editor_init();
     scene(&app, 0);
-    app.ui.text.pages[PIT_EDITOR_PAGE][9][38].character = '8';
+    pit417_editor_version(&app.ui, 10, 36);
     key(&app);
     valid = run_editor(&app);
     if (!valid)

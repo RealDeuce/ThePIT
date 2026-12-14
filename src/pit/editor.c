@@ -3,6 +3,14 @@
 #include <string.h>
 
 #include "editor.h"
+#include "version.h"
+
+/* Keep the text attributes from the original editor scene. */
+void pit417_editor_version(struct pit417_editor *app, int row, int col)
+{
+    for (size_t i = 0; i < sizeof PIT_VERSION - 1; ++i)
+        app->text.pages[PIT_EDITOR_PAGE][row - 1][col - 1 + i].character = PIT_VERSION[i];
+}
 
 void pit417_editor_field(struct pit417_editor *app, int row, int col, int width, const char *label,
     uint8_t attr)

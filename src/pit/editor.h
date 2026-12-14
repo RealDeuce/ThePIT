@@ -29,6 +29,7 @@ struct pit417_editor_menu {
 };
 
 void pit417_editor_init(void);
+void pit417_editor_version(struct pit417_editor *app, int row, int col);
 void pit417_editor_field(struct pit417_editor *app, int row, int col, int width, const char *label,
     uint8_t attr);
 void pit417_editor_center(struct pit417_editor *app, int row, int col, int width, const char *label,

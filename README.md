@@ -1,9 +1,11 @@
-# The PIT! 4.18
+# The PIT! 4.19
 
-This source tree contains the 4.18 port of James R. Berry's BBS door game,
+This source tree contains the 4.19 port of James R. Berry's BBS door game,
 based on the surviving 3.53 source and compatible with the 4.17 game data
 and PIT terminal protocol. The [PTERM receive branches and call-site index](docs/pterm-protocol.md)
-document compatibility with the original graphics terminal and the 4.18 door.
+document compatibility with the original graphics terminal and the 4.19 door.
+
+For upgrade instructions and fixes since 4.18, see [WHATSNEW.419](data/WHATSNEW.419).
 
 The PIT source and game data are licensed under the GNU General Public
 License, version 2 or any later version (`GPL-2.0-or-later`). See [COPYING](COPYING) and
