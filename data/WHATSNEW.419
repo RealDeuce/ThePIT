@@ -3,6 +3,44 @@
                         THE PIT v4.19 - WHATS NEW
                         ~~~~~~~~~~~~~~~~~~~~~~~~
 
+UPGRADE PROCESS
+~~~~~~~~~~~~~~~
+
+        The v4.19 programs use the v4.18 game and player files as they
+        are. Players can continue from their saved Arena battles.
+
+        1) Take the door offline on all nodes. Once every player has
+           left, close the Sysop utilities and back up the entire game
+           directory, including CONFIG, GAME, and BATTLE.
+
+        2) Unpack the v4.19 ZIP for your system in a separate directory.
+           Copy pit, control, pedit, pitedit, pitbuild, and pbull into
+           your existing game directory. On DOS and Windows these have
+           the .EXE extension. For DOS, also copy DOS4GW.EXE. If the
+           package includes opendoors-local-display, copy it alongside
+           pit. Keep your existing game data, node lists, and settings.
+
+           If you built from source, install the Runtime component.
+           Substitute your build directory and existing game directory
+           in the command below.
+
+        cmake --install build --prefix /path/to/pit --component Runtime
+
+        3) If you use Synchronet to run the native door, copy
+           install-xtrn.ini from the ZIP (or synchronet/install-xtrn.ini
+           from the source tree) into the game directory. For an
+           existing door entry, apply the SCFG settings under
+           SYNCHRONET INSTALLATION below.
+
+        4) From your game directory, run PIT /LOCAL /TEXT (on Unix,
+           ./pit /LOCAL /TEXT). Check that you can enter with an
+           existing player, then put the door back online.
+
+
+
+
+
+
 CHANGES MADE
 ~~~~~~~~~~~~
 
