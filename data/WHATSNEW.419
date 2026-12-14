@@ -64,6 +64,9 @@ CHANGES MADE
                 and PIT Terminal. See docs/pterm-protocol.md.
 
 
+
+
+
 BUGS FIXED
 ~~~~~~~~~~
 
@@ -86,18 +89,115 @@ BUGS FIXED
 
         4) LOCAL TEXT MODE
            ~~~~~~~~~~~~~~~
-                PIT /LOCAL /TEXT now stays in ANSI when the player
-                presses Space at the opening screen.
+                With PIT /LOCAL /TEXT or Unix PIT /STDIO /TEXT, the
+                opening screen now asks for Space and stays in ANSI.
 
         5) PIT TERMINAL TIME LIMIT
            ~~~~~~~~~~~~~~~~~~~~~~~
-                A caller with no time left can now read the notice
-                before PIT returns control to the BBS.
+                If a caller has no time left at login, PIT now leaves
+                the notice on screen for three seconds before returning
+                control to the BBS.
 
         6) PIT TERMINAL BATTLE TIMEOUT
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 When time runs out during a Dark Avenger or assassin
                 ambush or an offline challenge, PIT returns to the BBS
-                after PIT Terminal acknowledges the timeout.
+                as soon as PIT Terminal acknowledges the timeout. In a
+                regular or resumed Arena fight, the terminal expects
+                to hear whether the fight was saved, even while the
+                mercy notice is on screen. PIT now handles both cases
+                when time expires, the caller is idle too long, or the
+                Sysop drops the caller to the BBS.
+
+
+
+
+BUGS FIXED (CONTINUED)
+~~~~~~~~~~~~~~~~~~~~~~
+
+        7) MULTILINE NODE AND CHAT FILES
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                PIT used to release the lock and reopen a newly created
+                MLTNODE.LST or CHATNODE.LST before using it. It now
+                keeps the lock through initialization and first use.
+                A short write during setup leaves the table empty so
+                the next node can retry.
+
+        8) MULTILINE PLAYER RECORDS
+           ~~~~~~~~~~~~~~~~~~~~~~~~
+                Looking up one player could fail when a nearby record
+                in PLAYER.DAT was locked, or return old data on the
+                next lookup. PIT and the utilities now read only the
+                locked player's record. They also finish buffered
+                writes before releasing a shared file's lock.
+
+        9) MULTILINE LOGOUT
+           ~~~~~~~~~~~~~~~~
+                A departing caller could still save after CONTROL
+                cleared the caller's node or another player took it.
+                PIT now checks who owns the node under lock. After a
+                live defeat, it also stops the logout save if it cannot
+                reload the result recorded by the other player. The
+                same node ownership check protects duel loot and
+                challenge cleanup if the slot has been reassigned.
+
+        10) LIVE DUEL FILES
+            ~~~~~~~~~~~~~~~
+                Starting or cleaning up a duel could erase its battle
+                file while the other node was using it. Both operations
+                now take the battle lock. If writing a new duel fails,
+                PIT tries to restore the previous complete record.
+                On DOS and Windows, cleanup retries if another node
+                briefly reopens the file before PIT can delete it.
+
+        11) TOP 10 BULLETINS
+            ~~~~~~~~~~~~~~~~
+                PBULL and the door could both start writing the same
+                bulletin and cut off each other's output. Native builds
+                now take the write lock before clearing the file, even
+                on a single-line system.
+
+
+
+
+BUGS FIXED (CONTINUED)
+~~~~~~~~~~~~~~~~~~~~~~
+
+        12) CONTROL RESETS
+            ~~~~~~~~~~~~~~
+                CONTROL could replace the node and chat lists while
+                another node still had the old files open. It now
+                updates the existing lists and PITDAT.DAT in place
+                under lock. Resets also honor locks on player records,
+                rankings, logs, and the Immortals list. If a node or
+                chat list is missing, CONTROL creates a complete table
+                before making it available to the door.
+
+                A failed game reset could delete the player index
+                before discovering that it could not remove the player
+                data. CONTROL now sets the old files aside and tries to
+                restore them if the reset fails. It preserves backups
+                left by an interrupted reset.
+
+        13) SYSOP EDITOR SAVES AND DELETIONS
+            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                Two copies of CONTROL or PITEDIT could lose an edit
+                when one deleted a file during a save or removed the
+                next writer's temporary file. Saves and deletions now
+                reserve the same temporary name. On case-sensitive
+                systems this also covers DOS names typed with different
+                capitalization.
+
+        14) UNIX FILE SHARING
+            ~~~~~~~~~~~~~~~~~
+                On some Unix systems, two sharing modes had the same
+                value, so a request to exclude other writers could
+                leave the file unlocked. Writable shared opens that
+                exclude other writers now take an exclusive lock.
+
+                Opening an existing file for update with the shared
+                file routine could create an empty file if the name
+                was missing. The routine now reports the missing file
+                and closes the descriptor if stream setup fails.
 
 
