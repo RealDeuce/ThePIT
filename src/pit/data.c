@@ -330,10 +330,22 @@ unsigned pit417_count_assassins(const struct pit417_profile *profile)
 
 bool pit417_read_profile_image(FILE *file, unsigned number, struct pit417_profile *profile)
 {
-    return number > 0 && number <= INT16_MAX
-        && fseek(file, (number - 1L) * PIT417_PROFILE_SIZE, SEEK_SET) == 0
-        && read_exact(file, profile->bytes, sizeof profile->bytes)
-        && read_le16(profile->bytes + PIT417_PROFILE_NUMBER) == number;
+    if (!number || number > INT16_MAX)
+        return false;
+    long offset = (number - 1L) * PIT417_PROFILE_SIZE;
+#ifdef _WIN32
+    /* Even unbuffered UCRT fread can read ahead on the last byte of a
+     * 293-byte profile. Flush pending output and discard any input buffer
+     * before reading exactly the locked range through the descriptor. */
+    int fd = _fileno(file);
+    if (fseek(file, 0, SEEK_END) != 0 || _lseek(fd, offset, SEEK_SET) != offset
+        || _read(fd, profile->bytes, sizeof profile->bytes) != sizeof profile->bytes)
+        return false;
+#else
+    if (fseek(file, offset, SEEK_SET) != 0 || !read_exact(file, profile->bytes, sizeof profile->bytes))
+        return false;
+#endif
+    return read_le16(profile->bytes + PIT417_PROFILE_NUMBER) == number;
 }
 
 bool pit417_read_profile(FILE *file, unsigned number, struct pit417_profile *profile)
