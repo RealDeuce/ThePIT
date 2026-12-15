@@ -1,0 +1,61 @@
+
+
+                        THE PIT v4.20 - WHATS NEW
+                        ~~~~~~~~~~~~~~~~~~~~~~~~
+
+UPGRADE PROCESS
+~~~~~~~~~~~~~~~
+
+        The v4.20 programs use the existing v4.19 configuration, game
+        data, and player files, including saved Arena battles.
+
+        1) Take the door offline on all nodes. Once every player has
+           left, close the Sysop utilities and back up the entire game
+           directory, including CONFIG, GAME, and BATTLE.
+
+        2) Unpack the binary ZIP for your system in a separate
+           directory. Copy pit, control, pedit, pitedit, pitbuild, and
+           pbull into your existing game directory. On Windows and DOS
+           these programs have the .EXE extension. On DOS, also copy
+           DOS4GW.EXE. If the ZIP includes opendoors-local-display,
+           copy it alongside pit. Keep your node lists, configuration,
+           game data, and player files in place.
+
+           If you built from source, install the Runtime component
+           into your existing game directory. For example, replace
+           build and /path/to/pit with your build and game directories.
+
+           cmake --install build --prefix /path/to/pit --component Runtime
+
+        3) From the game directory, run PIT /LOCAL /TEXT (on Unix,
+           ./pit /LOCAL /TEXT) and check an existing player. On a Unix
+           BBS, also make a test call through the normal door entry.
+           For node 1 with door.sys, use ./pit /NODE=1 and confirm
+           the caller reaches the opening screen. Either Fossil Driver
+           Usage setting works. Then reopen the door to callers.
+
+
+
+
+
+
+CHANGES MADE
+~~~~~~~~~~~~
+
+        1) UNIX BBS CONNECTIONS
+           ~~~~~~~~~~~~~~~~~~~~
+                PIT now ignores CONTROL's Fossil Driver Usage setting
+                on Unix. With the stock setting of Inactive, a BBS
+                launch using door.sys could stop with "Unable to
+                access serial port". A BBS that connects the caller
+                through standard input and output can now run PIT
+                /NODE=n with its existing node configuration.
+
+        2) RELEASE ZIP DESCRIPTIONS
+           ~~~~~~~~~~~~~~~~~~~~~~~~
+                Release ZIPs include FILE_ID.DIZ in the archive root.
+                Each binary ZIP names its operating system and target
+                architecture. The source ZIP identifies the platforms
+                the source supports.
+
+

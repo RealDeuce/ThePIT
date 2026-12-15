@@ -417,7 +417,10 @@ static bool init_door(const struct pit417_config *config, const struct options *
             }
         }
 #endif
+#ifndef ODPLAT_NIX
+        /* Disabling FOSSIL selects a UART driver that Unix OpenDoors lacks. */
         od_control.od_no_fossil = !config->fossil;
+#endif
         if (config->flow == 2)
             od_control.od_com_flow_control = COM_RTSCTS_FLOW;
         else if (config->flow == 1)
