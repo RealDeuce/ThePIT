@@ -17,11 +17,11 @@ jobs:
             runner: ubuntu-24.04
             cmake-flags: -DOPENDOORS_BUILD_LOCAL_DISPLAY=OFF
             package: source
-          - name: MSVC x86
+          - name: Windows x86
             runner: windows-2022
             cmake-flags: '-G "Visual Studio 17 2022" -A Win32'
             package: windows-x86
-          - name: MSVC x64
+          - name: Windows x64
             runner: windows-2022
             cmake-flags: '-G "Visual Studio 17 2022" -A x64'
             package: windows-x64
@@ -68,6 +68,7 @@ jobs:
         run: |
           cmake --install build/pit --config Release --prefix "$PWD/build/install"
           cd build/install
+          printf '%s\r\n' '${{ matrix.name }} binary distribution.' >> FILE_ID.DIZ
           cmake -E tar cf ../pit-${{ matrix.package }}.zip --format=zip .
       - name: ZIP the tagged source and pinned OpenDoors
         if: github.event_name == 'push' && github.ref_type == 'tag' && matrix.package == 'source'
@@ -77,7 +78,9 @@ jobs:
           git archive HEAD | tar -xf - -C build/source/pit-source
           git -C build/pit/_deps/opendoors-src archive HEAD | tar -xf - -C build/source/pit-source/opendoors
           cd build/source
-          cmake -E tar cf ../pit-source.zip --format=zip pit-source
+          cp pit-source/data/FILE_ID.DIZ .
+          printf '%s\r\n' 'Source for DOS, Windows, macOS and Unix.' >> FILE_ID.DIZ
+          cmake -E tar cf ../pit-source.zip --format=zip FILE_ID.DIZ pit-source
       - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' && github.ref_type == 'tag'
         with:
