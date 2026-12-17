@@ -3152,7 +3152,7 @@ static bool apply_hangup_penalty(struct session *session)
 static void prepare_departure(struct session *session, int remaining, bool hangup)
 {
     char *p = session->player.bytes;
-    unsigned minutes = remaining > 0 ? remaining : 0;
+    unsigned minutes = session->reserved_pit_minutes + (remaining > 0 ? remaining : 0);
     if (minutes < read_le16(p + PIT417_PROFILE_MINUTES))
         write_le16(p + PIT417_PROFILE_MINUTES, minutes);
     if (hangup)
@@ -4029,11 +4029,16 @@ static const char *play(struct session *session, const struct options *options)
             return "Cannot register the 4.17 node.";
     }
     session->have_profile = true;
-    uint16_t minutes = read_le16(session->player.bytes + PIT417_PROFILE_MINUTES);
-    if (minutes == 0 || od_control.user_timelimit <= 0)
+    /* Count down the shorter allowance. Keep the excess for its owner:
+     * OpenDoors restores BBS time on exit, and we restore PIT time on save. */
+    int minutes = read_le16(session->player.bytes + PIT417_PROFILE_MINUTES);
+    int available = od_control.user_timelimit > 0 ? od_control.user_timelimit : 0;
+    if (available < minutes)
+        session->reserved_pit_minutes = minutes - available;
+    if (minutes == 0 || available == 0)
         return "Your time in The PIT has expired.";
-    if ((unsigned)od_control.user_timelimit > minutes) {
-        od_control.od_maxtime_deduction += od_control.user_timelimit - minutes;
+    if (available > minutes) {
+        od_control.od_maxtime_deduction += available - minutes;
         od_control.user_timelimit = minutes;
     }
     session->screen.menu_type = (uint8_t)session->player.bytes[PIT417_PROFILE_MENU_TYPE];

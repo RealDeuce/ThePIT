@@ -47,7 +47,7 @@ CMake uses Git and FetchContent to fetch and build the pinned OpenDoors
 revision with the same toolchain as PIT. Keep a separate build directory
 for each target. To configure offline, add
 `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors` and point it at a
-checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/49e8c329bfaabf1b511d12d85dbf4ffb949d8f47).
+checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/89ee47d69558e9ea512169d7c98d7e9001e76792).
 The release source ZIP includes that source tree in `opendoors/`.
 
 ## FreeBSD and Linux

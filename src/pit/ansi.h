@@ -26,6 +26,7 @@ struct session {
     struct pit417_pterm pterm_link;
     const struct pit417_pterm *pterm;
     bool have_profile, remote, logged_arrival, rival_active;
+    uint16_t reserved_pit_minutes;
     bool graphics_display, ega_saved_operator_view;
     bool ega_dismiss, ega_editing, ega_footer;
     bool first_login_today, finished;

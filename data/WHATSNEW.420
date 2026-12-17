@@ -58,4 +58,15 @@ CHANGES MADE
                 architecture. The source ZIP identifies the platforms
                 the source supports.
 
+        3) BBS AND GAME TIME
+           ~~~~~~~~~~~~~~~~~
+                Callers with no logoff deadline in BBSDEV.DRP can now
+                play for their remaining daily PIT time. When the BBS
+                allows less time, PIT saves the unused game minutes
+                for a later call, even if the BBS time runs out.
+
+                If v4.19 already saved zero minutes for a player, the
+                next daily reset restores the allowance. To restore
+                time sooner, take the door offline and use PEDIT.
+
 

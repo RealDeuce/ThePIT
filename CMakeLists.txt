@@ -31,7 +31,7 @@ function(pit_add_opendoors)
 
     FetchContent_Declare(OpenDoors
         GIT_REPOSITORY https://github.com/RealDeuce/OpenDoors.git
-        GIT_TAG 49e8c329bfaabf1b511d12d85dbf4ffb949d8f47
+        GIT_TAG 89ee47d69558e9ea512169d7c98d7e9001e76792
         SOURCE_SUBDIR "${opendoors_subdir}")
     FetchContent_MakeAvailable(OpenDoors)
 
@@ -240,6 +240,15 @@ if(BUILD_TESTING)
     add_test(NAME pit.pterm_transport COMMAND pit417_pterm_test)
     if(CMAKE_SYSTEM_NAME STREQUAL "DOS")
         set_target_properties(pit417_pterm_test PROPERTIES OUTPUT_NAME ptermt)
+    endif()
+
+    if(UNIX)
+        find_package(Python3 QUIET COMPONENTS Interpreter)
+        if(Python3_Interpreter_FOUND)
+            add_test(NAME pit.playtime COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/playtime.py" "$<TARGET_FILE:pit>"
+                "${CMAKE_CURRENT_SOURCE_DIR}/data")
+        endif()
     endif()
 
     if(UNIX OR WIN32)
