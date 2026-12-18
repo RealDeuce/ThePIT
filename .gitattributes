@@ -1,2 +1,4 @@
 # Preserve the shipped data, including DOS line endings.
 /data/** -text -diff
+# Show manual edits as text while keeping the original DOS bytes.
+/data/DOCS/** -text diff whitespace=cr-at-eol
