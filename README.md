@@ -1,11 +1,15 @@
-# The PIT! 4.19
+# The PIT! 4.20
 
-This source tree contains the 4.19 port of James R. Berry's BBS door game,
+This source tree contains the 4.20 port of James R. Berry's BBS door game,
 based on the surviving 3.53 source and compatible with the 4.17 game data
 and PIT terminal protocol. The [PTERM receive branches and call-site index](docs/pterm-protocol.md)
-document compatibility with the original graphics terminal and the 4.19 door.
+document compatibility with the original graphics terminal and the 4.20 door.
 
-For upgrade instructions and fixes since 4.18, see [WHATSNEW.419](data/WHATSNEW.419).
+Version 4.20 fixes lost play time when the BBS limits a call or supplies no
+logoff deadline in `BBSDEV.DRP`. **If you use `BBSDEV.DRP` or `DOOR32.SYS`,
+select it in CONTROL under Door File Settings before reopening the door.**
+See [WHATSNEW.420](data/WHATSNEW.420) for upgrade instructions and fixes
+since 4.19.
 
 Full installs include the manuals and `README.1ST` in [`DOCS/`](data/DOCS/).
 Start with `PLAYER.DOC` for gameplay or `SYSOP.DOC` for BBS administration.
