@@ -27,6 +27,10 @@ UPGRADE PROCESS
 
            cmake --install build --prefix /path/to/pit --component Runtime
 
+           To install the manuals, copy the DOCS directory from the
+           ZIP or data/DOCS from the source tree into your game
+           directory.
+
         3) If your BBS uses DOOR32.SYS or BBSDEV.DRP, run CONTROL and
            select that file under Door File Settings in each PIT
            configuration you use. PIT no longer looks for either file
@@ -66,12 +70,35 @@ CHANGES MADE
         3) BBS AND GAME TIME
            ~~~~~~~~~~~~~~~~~
                 Callers with no logoff deadline in BBSDEV.DRP can now
-                play for their remaining daily PIT time. When the BBS
-                allows less time, PIT saves the unused game minutes
-                for a later call, even if the BBS time runs out.
+                play for their remaining daily PIT time. If the BBS
+                allows less time, PIT counts down the time allowed
+                for that call and deducts only the minutes used from
+                the player's daily game time.
 
                 If v4.19 already saved zero minutes for a player, the
                 next daily reset restores the allowance. To restore
                 time sooner, take the door offline and use PEDIT.
+
+        4) BBS DOOR FILE TYPES
+           ~~~~~~~~~~~~~~~~~~~
+                DOOR32.SYS and BBSDEV.DRP have been added to the list
+                of door file types in CONTROL. PIT uses the file you
+                select. If it is missing, PIT reports an error instead
+                of looking for another type of door file.
+
+                For DOOR32.SYS, enter the path in CONTROL or use
+                /PATH=directory on the PIT command line. For BBSDEV.DRP,
+                your BBS supplies the full path in the BBSDEV_DRP
+                environment variable.
+
+                For DORINFO#.DEF, PIT uses the letters A through Z for
+                nodes 10 through 35. This format allows only one digit
+                or letter for the node number.
+
+        5) DOCUMENTATION
+           ~~~~~~~~~~~~~
+                The DOCS directory contains the original v4.17 manuals
+                updated for v4.20. See README.1ST in that directory for
+                a list of the files supplied with THE PIT.
 
 

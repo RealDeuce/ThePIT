@@ -42,6 +42,15 @@ enum {
     PIT417_ENEMY_SIZE = 139
 };
 
+/* Stored at offset 0x56 in each .CFG. Keep the original nine indices. */
+enum pit417_drop_type {
+    PIT417_DOOR_SYS, PIT417_CALLINFO, PIT417_PCBOARD, PIT417_DORINFO_NODE,
+    PIT417_DORINFO1, PIT417_SFDOORS, PIT417_GTUSER, PIT417_CHAIN,
+    PIT417_CHAIN_NODE, PIT417_DOOR32, PIT417_BBSDEV, PIT417_DROP_COUNT
+};
+
+extern const char *const pit417_door_files[PIT417_DROP_COUNT];
+
 struct pit417_config {
     unsigned node, node_max;
     bool multiline;

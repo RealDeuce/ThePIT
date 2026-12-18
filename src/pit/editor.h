@@ -41,6 +41,7 @@ int pit417_editor_input(struct pit417_editor *app, int row, int column);
 void pit417_editor_select_row(struct pit417_editor *app, int row, int col, int right, uint8_t attr);
 int pit417_editor_move(int key, int selected, int count, int page);
 int pit417_editor_menu_key(struct pit417_editor *app, const struct pit417_editor_menu *menu, int selected);
+int pit417_editor_selection(struct pit417_editor *app, const struct pit417_editor_menu *menu, int current);
 int pit417_editor_choose(struct pit417_editor *app, const struct pit417_editor_menu *menu, int current);
 int pit417_editor_yes_no(struct pit417_editor *app);
 bool pit417_editor_edit_line(struct pit417_editor *app, int row, int col, char *value,

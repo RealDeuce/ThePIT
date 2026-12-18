@@ -15,6 +15,11 @@
 #define NODE_HEADER_SIZE 11
 #define CONFIG_SIZE 341
 
+const char *const pit417_door_files[PIT417_DROP_COUNT] = {
+    "DOOR.SYS", "CALLINFO.BBS", "PCBOARD.SYS", "DORINFO#.DEF", "DORINFO1.DEF",
+    "SFDOORS.DAT", "GTUSER.BBS", "CHAIN.TXT", "CHAIN###.TXT", "DOOR32.SYS", "BBSDEV.DRP"
+};
+
 static bool invalid(const char **error, const char *message)
 {
     *error = message;

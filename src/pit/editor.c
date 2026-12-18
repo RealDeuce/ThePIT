@@ -117,18 +117,24 @@ int pit417_editor_menu_key(struct pit417_editor *app, const struct pit417_editor
     return key;
 }
 
-int pit417_editor_choose(struct pit417_editor *app, const struct pit417_editor_menu *menu, int current)
+int pit417_editor_selection(struct pit417_editor *app, const struct pit417_editor_menu *menu, int current)
 {
-    pit417_editor_screen *parent = pit417_editor_save_screen(app);
-    pit417_editor_scene(app, menu->scene);
     int selected = current >= 0 && current < menu->count ? current : 0;
     int key;
     do {
         key = pit417_editor_menu_key(app, menu, selected);
         selected = pit417_editor_move(key, selected, menu->count, menu->count);
     } while (key != PIT_EDITOR_ESC && key != PIT_EDITOR_ENTER);
-    pit417_editor_restore_screen(app, parent);
     return key == PIT_EDITOR_ENTER ? selected : -1;
+}
+
+int pit417_editor_choose(struct pit417_editor *app, const struct pit417_editor_menu *menu, int current)
+{
+    pit417_editor_screen *parent = pit417_editor_save_screen(app);
+    pit417_editor_scene(app, menu->scene);
+    int selected = pit417_editor_selection(app, menu, current);
+    pit417_editor_restore_screen(app, parent);
+    return selected;
 }
 
 int pit417_editor_yes_no(struct pit417_editor *app)

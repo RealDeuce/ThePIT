@@ -1,5 +1,6 @@
 """Exercise the real OpenDoors countdown and PIT player save over a local socket."""
 
+import binascii
 import datetime
 import os
 from pathlib import Path
@@ -8,6 +9,9 @@ import socket
 import subprocess
 import sys
 import tempfile
+
+
+DROP_TYPES = {"door.sys": 0, "door32.sys": 9, "BBSDEV.DRP": 10}
 
 
 def expect(peer, prompt):
@@ -19,7 +23,31 @@ def expect(peer, prompt):
         output.extend(chunk)
 
 
-def play(directory, seconds, expire=False):
+def select_drop(directory, name):
+    path = directory / "CONFIG" / "DEFAULT.CFG"
+    config = bytearray(path.read_bytes())
+    config[0x56] = DROP_TYPES[name]
+    # Preserve the signed-byte PIT record checksum used by CONTROL.
+    crc = 0xffff
+    for byte in memoryview(config)[:-2].cast("b"):
+        crc = binascii.crc_hqx(b"\0", crc) ^ (byte & 0xffff)
+    config[-2:] = (crc ^ 0xffff).to_bytes(2, "little")
+    path.write_bytes(config)
+
+
+def check_missing_drop(directory, name):
+    select_drop(directory, name)
+    env = os.environ.copy()
+    env.pop("BBSDEV_DRP", None)
+    # The other file in the game directory must not be used as a fallback.
+    result = subprocess.run([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
+                            env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
+    if result.returncode != 1 or name.encode().upper() not in result.stderr.upper():
+        raise AssertionError(f"Expected a missing {name} error, got {result.stderr!r}")
+
+
+def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
+    select_drop(directory, name)
     profile = directory / "PLAYER.DAT"
     deadline = ""
     if seconds:
@@ -27,14 +55,28 @@ def play(directory, seconds, expire=False):
         deadline = end.strftime("%Y-%m-%dT%H:%M:%SZ")
     peer, door = socket.socketpair()
     with peer, door:
-        drop = directory / "BBSDEV.DRP"
-        fields = ["1.0", "socket", str(door.fileno()), "Player", "1", "80", "24",
-                  "Y", "N", "2.0", deadline, "UTF-8", "und", "Test BBS", "Test",
-                  "Operator", "sysop", "1", "N"]
+        # Only the selected format has a usable socket. Leave the others
+        # present, including the environment variable OpenDoors checks first.
+        for filename in DROP_TYPES:
+            (directory / filename).write_bytes(b"")
+        drop = directory / name
+        handle = str(door.fileno())
+        if name == "door.sys":
+            fields = ["COM0:SOCKET" + handle, "38400", "8", "1", "38400", "Y", "Y",
+                      "Y", "Y", "Player", "Here", "", "", "", "20", "1", "01/01/26",
+                      "3600", "60", "GR", "24", "N", "1", "1", "01/01/27", "1",
+                      "Z", "0", "0", "0", "0"]
+        elif name == "door32.sys":
+            fields = ["2", handle, "38400", "Test BBS", "1", "Player", "Player",
+                      "20", "60", "1", "1"]
+        else:
+            fields = ["1.0", "socket", handle, "Player", "1", "80", "24",
+                      "Y", "N", "2.0", deadline, "UTF-8", "und", "Test BBS", "Test",
+                      "Operator", "sysop", "1", "N"]
         drop.write_bytes(("\r\n".join(fields) + "\r\n").encode())
         peer.settimeout(15)
         with subprocess.Popen([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
-                              env=dict(os.environ, BBSDEV_DRP=str(drop)),
+                              env=dict(os.environ, BBSDEV_DRP=str(directory / "BBSDEV.DRP")),
                               stdin=subprocess.DEVNULL, pass_fds=(door.fileno(),)) as game:
             door.close()
             try:
@@ -64,6 +106,12 @@ def play(directory, seconds, expire=False):
 with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
     directory = Path(work) / "game"
     shutil.copytree(sys.argv[2], directory)
+    for name in ("door.sys", "door32.sys"):
+        play(directory, 0, name=name)
+        (directory / name).unlink()
+        check_missing_drop(directory, name)
+    check_missing_drop(directory, "BBSDEV.DRP")
+
     # Stock daily allowance is 60 minutes. A deadline within the next
     # minute consumes one OpenDoors tick when the BBS ends the session.
     for seconds, expire, expected in [(0, False, 60), (6000, False, 60),

@@ -135,10 +135,6 @@ static const char *const baud_names[] = {
 };
 static const char *const flow_names[] = {"Auto-Detect", "None", "CTS/RTS Flow Control"};
 static const char *const fifo_names[] = {"Default FIFO", "Off", "1 Byte", "4 Bytes", "8 Bytes", "14 Bytes"};
-static const char *const door_files[] = {
-    "DOOR.SYS", "CALLINFO.BBS", "PCBOARD.SYS", "DORINFO#.DEF", "DORINFO1.DEF",
-    "SFDOORS.DAT", "GTUSER.BBS", "CHAIN.TXT", "CHAIN###.TXT"
-};
 static const char *const monitors[] = {"Auto-Detect", "Monochrome", "CGA", "EGA", "VGA"};
 static const char *const musics[] = {"None", "PC Speaker", "Adlib Compatible", "Sound Blaster v1.5", "Sound Blaster Pro"};
 static const char *const effects[] = {"None", "PC Speaker", "Sound Blaster v1.5", "Sound Blaster Pro"};
@@ -225,25 +221,53 @@ static void modem_settings(struct control *app)
     pit417_editor_restore_screen(&app->ui, parent);
 }
 
+static int choose_door_file(struct pit417_editor *ui, int current)
+{
+    const struct pit417_editor_menu menu = {19, 8, 19, 33, PIT417_DROP_COUNT};
+    pit417_editor_screen *parent = pit417_editor_save_screen(ui);
+    pit417_editor_scene(ui, menu.scene);
+
+    /* The original CONTROL.TLF has nine rows. Move its divider and key
+     * legend down two rows and use the last entry as a template. */
+    pit417_text_box(&ui->text, PIT_EDITOR_PAGE, 19, 18, 21, 63, 3, true, 0x4c);
+    struct pit417_cell (*page)[PIT417_COLUMNS] = ui->text.pages[PIT_EDITOR_PAGE];
+    const size_t width = (63 - 18 + 1) * sizeof(struct pit417_cell);
+    for (int type = PIT417_DOOR32; type < PIT417_DROP_COUNT; ++type) {
+        int row = menu.row + type;
+        struct pit417_cell *entry = &page[row - 1][18 - 1];
+        memcpy(&page[row + 2 - 1][18 - 1], entry, width);
+        memcpy(entry, &page[16 - 1][18 - 1], width);
+        pit417_editor_field(ui, row, 20, 14, type == PIT417_DOOR32 ? "DOOR32" : "BBSDEV", 0x43);
+        pit417_editor_field(ui, row, 47, 12, pit417_door_files[type], PIT_EDITOR_RED);
+    }
+    int selected = pit417_editor_selection(ui, &menu, current);
+    pit417_editor_restore_screen(ui, parent);
+    return selected;
+}
+
 static void door_settings(struct control *app)
 {
-    const struct pit417_editor_menu menu = {18, 12, 17, 40, 2};
+    struct pit417_editor_menu menu = {18, 12, 17, 40, 2};
     pit417_editor_screen *parent = pit417_editor_save_screen(&app->ui);
     int selected = 0;
     for (;;) {
         memcpy(app->ui.text.pages[PIT_EDITOR_PAGE], *parent, sizeof *parent);
         pit417_editor_scene(&app->ui, menu.scene);
-        pit417_editor_field(&app->ui, 12, 43, 21, LABEL(door_files, byte_at(app, DROP_TYPE)), PIT_EDITOR_CYAN);
-        fixed_field(app, 13, 43, 21, DROP_PATH, 51, PIT_EDITOR_CYAN);
+        unsigned current = byte_at(app, DROP_TYPE);
+        pit417_editor_field(&app->ui, 12, 43, 21, LABEL(pit417_door_files, current), PIT_EDITOR_CYAN);
+        menu.count = current == PIT417_BBSDEV ? 1 : 2;
+        if (current == PIT417_BBSDEV)
+            pit417_editor_field(&app->ui, 13, 43, 21, "Set by BBSDEV_DRP", PIT_EDITOR_CYAN);
+        else
+            fixed_field(app, 13, 43, 21, DROP_PATH, 51, PIT_EDITOR_CYAN);
         int key = pit417_editor_menu_key(&app->ui, &menu, selected);
         if (key == PIT_EDITOR_ESC)
             break;
         if (key == PIT_EDITOR_ENTER && selected == 0) {
-            const struct pit417_editor_menu formats = {19, 8, 19, 33, 9};
-            int type = pit417_editor_choose(&app->ui, &formats, (int)byte_at(app, DROP_TYPE));
-            if (type >= 0 && type != 6)
+            int type = choose_door_file(&app->ui, (int)current);
+            if (type >= 0 && type != PIT417_GTUSER)
                 app->config[DROP_TYPE] = (char)type;
-            if (type == 6) {
+            if (type == PIT417_GTUSER) {
                 pit417_editor_scene(&app->ui, 20);
                 unsigned port = read_le16(app->config + GT_PORT);
                 if (edit_number(app, 15, 44, 1, &port, 1, 8, 10, PIT_EDITOR_RED)) {
@@ -667,7 +691,7 @@ static void compact_config(struct control *app)
         LABEL(baud_summary, byte_at(app, BAUD)), LABEL(flow_summary, byte_at(app, FLOW)),
         app->config[FIFO] ? "FIFO" : "----");
     pit417_editor_field(&app->ui, 10, 51, 25, value, PIT_EDITOR_BLUE);
-    pit417_editor_field(&app->ui, 11, 51, 25, LABEL(door_files, byte_at(app, DROP_TYPE)), PIT_EDITOR_BLUE);
+    pit417_editor_field(&app->ui, 11, 51, 25, LABEL(pit417_door_files, byte_at(app, DROP_TYPE)), PIT_EDITOR_BLUE);
     unsigned time = read_le16(app->config + MAX_TIME);
     snprintf(value, sizeof value, "%03u Mins [%02u Hrs+%02u Mins]", time, time / 60, time % 60);
     pit417_editor_field(&app->ui, 12, 51, 25, value, PIT_EDITOR_BLUE);

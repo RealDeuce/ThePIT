@@ -185,23 +185,10 @@ static bool expand_drop_path(char *path, size_t size, const char *setting,
 }
 
 /* These original formats and numbered CHAIN files are absent in OpenDoors. */
-static bool load_legacy_drop(const struct pit417_config *config)
+static bool load_legacy_drop(const struct pit417_config *config, FILE *file)
 {
     char record[1025];
-    FILE *file = fopen(od_control.info_path, "rb");
-    if (!file && errno == ENOENT) {
-        char alternate[sizeof od_control.info_path];
-        strcpy(alternate, od_control.info_path);
-        char *name = alternate + strlen(alternate);
-        while (name > alternate && name[-1] != '/' && name[-1] != '\\')
-            --name;
-        for (char *p = name; *p; ++p)
-            *p = tolower((unsigned char)*p);
-        file = fopen(alternate, "rb");
-    }
-    if (!file)
-        return false;
-    bool pcboard = config->drop_type == 2;
+    bool pcboard = config->drop_type == PIT417_PCBOARD;
     size_t bytes = fread(record, 1, pcboard ? 126 : sizeof record - 1, file);
     bool read = !ferror(file) && (pcboard || fgetc(file) == EOF) && !ferror(file);
     if (fclose(file) != 0 || !read)
@@ -222,7 +209,7 @@ static bool load_legacy_drop(const struct pit417_config *config)
         snprintf(od_control.user_name, sizeof od_control.user_name, "%.25s", record + 84);
     } else {
         char *fields[21];
-        bool gt = config->drop_type == 6;
+        bool gt = config->drop_type == PIT417_GTUSER;
         unsigned count = gt ? 9 : 21;
         char *p = record;
         for (unsigned i = 0; i < count; ++i) {
@@ -273,6 +260,8 @@ static long configured_serial_port(unsigned drop_type)
     static const unsigned port_line[] = {1, 29, 0, 4, 4, 6, 0, 21, 0};
     if (od_control.od_info_type == CUSTOM)
         return od_control.port + 1;
+    if (drop_type >= sizeof port_line / sizeof port_line[0])
+        return 0;
     FILE *file = fopen(od_control.info_path, "r");
     if (!file)
         return 0;
@@ -283,7 +272,7 @@ static long configured_serial_port(unsigned drop_type)
             break;
         if (line == port_line[drop_type]) {
             const char *number = text;
-            if (drop_type != 5 && drop_type != 7) {
+            if (drop_type != PIT417_SFDOORS && drop_type != PIT417_CHAIN) {
                 while (isspace((unsigned char)*number))
                     ++number;
                 if (strnicmp(number, "COM", 3) != 0)
@@ -334,11 +323,89 @@ static bool local_display_uses_tty(void)
 }
 #endif
 
+static const unsigned drop_formats[PIT417_DROP_COUNT] = {
+    DOORSYS_GAP, CALLINFO, CUSTOM, DORINFO1, DORINFO1, SFDOORSDAT,
+    CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP
+};
+
+static bool select_drop_file(const struct pit417_config *config, const struct options *options)
+{
+    /* OpenDoors checks BBSDEV_DRP before even its local mode override. */
+    const char *bbsdev = getenv("BBSDEV_DRP");
+    if (options->mode == LAUNCH_BBS && config->drop_type == PIT417_BBSDEV) {
+        if (bbsdev && *bbsdev)
+            return true;
+        fputs("BBSDEV.DRP requires the BBS to set BBSDEV_DRP.\n", stderr);
+        return false;
+    }
+    if (bbsdev) {
+#ifdef ODPLAT_WIN32
+        if (_putenv("BBSDEV_DRP=") != 0)
+#else
+        if (unsetenv("BBSDEV_DRP") != 0)
+#endif
+            return false;
+    }
+    if (options->mode != LAUNCH_BBS)
+        return true;
+    if (config->drop_type >= PIT417_DROP_COUNT)
+        return false;
+
+    char path[sizeof od_control.info_path];
+    if (!expand_drop_path(path, sizeof path, config->drop_path, options->drop_path, config->node))
+        return false;
+    const char *name = pit417_door_files[config->drop_type];
+    char numbered[16];
+    if (config->drop_type == PIT417_DORINFO_NODE) {
+        /* OpenDoors recognizes one node character, 0-9 or A-Z. */
+        if (config->node > 35)
+            return false;
+        snprintf(numbered, sizeof numbered, "DORINFO%c.DEF", "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[config->node]);
+        name = numbered;
+    } else if (config->drop_type == PIT417_CHAIN_NODE) {
+        snprintf(numbered, sizeof numbered, "CHAIN%03u.TXT", config->node);
+        name = numbered;
+    }
+    size_t length = strlen(path);
+    const char *slash = length > 0 && path[length - 1] != '/' && path[length - 1] != '\\'
+        ? "/" : "";
+    if (length + strlen(slash) + strlen(name) >= sizeof od_control.info_path)
+        return false;
+    snprintf(od_control.info_path, sizeof od_control.info_path, "%s%s%s", path, slash, name);
+
+    /* If the exact file is missing OpenDoors searches for other formats. */
+    bool legacy = drop_formats[config->drop_type] == CUSTOM;
+#ifdef ODPLAT_NIX
+    char *filename = od_control.info_path + length + strlen(slash);
+    if (!legacy)
+        strlwr(filename);
+#endif
+    FILE *file = fopen(od_control.info_path, "rb");
+#ifdef ODPLAT_NIX
+    if (!file && errno == ENOENT) {
+        if (legacy)
+            strlwr(filename);
+        else
+            strcpy(filename, name);
+        file = fopen(od_control.info_path, "rb");
+    }
+#endif
+    if (!file) {
+        perror(od_control.info_path);
+        return false;
+    }
+    if (legacy)
+        return load_legacy_drop(config, file);
+    return fclose(file) == 0;
+}
+
 static bool init_door(const struct pit417_config *config, const struct options *options)
 {
     prefer_local_window(config, options);
     od_control.od_force_local = options->mode == LAUNCH_LOCAL;
     od_control.od_node = config->node;
+    if (!select_drop_file(config, options))
+        return false;
     if (options->mode == LAUNCH_LOCAL)
         od_control.od_disable |= DIS_NAME_PROMPT;
 #ifdef ODPLAT_NIX
@@ -353,70 +420,6 @@ static bool init_door(const struct pit417_config *config, const struct options *
     }
 #endif
     if (options->mode == LAUNCH_BBS) {
-        char name[16];
-        char path[sizeof od_control.info_path];
-        if (!expand_drop_path(path, sizeof path, config->drop_path, options->drop_path, config->node))
-            return false;
-        switch (config->drop_type) {
-        case 0:
-            strcpy(name, "door.sys");
-            od_control.od_info_type = DOORSYS_GAP;
-            break;
-        case 1:
-            strcpy(name, "callinfo.bbs");
-            od_control.od_info_type = CALLINFO;
-            break;
-        case 2:
-            strcpy(name, "PCBOARD.SYS");
-            break;
-        case 3:
-            snprintf(name, sizeof name, "dorinfo%u.def", config->node);
-            od_control.od_info_type = DORINFO1;
-            break;
-        case 4:
-            strcpy(name, "dorinfo1.def");
-            od_control.od_info_type = DORINFO1;
-            break;
-        case 5:
-            strcpy(name, "sfdoors.dat");
-            od_control.od_info_type = SFDOORSDAT;
-            break;
-        case 6:
-            strcpy(name, "GTUSER.BBS");
-            break;
-        case 7:
-            strcpy(name, "chain.txt");
-            od_control.od_info_type = CHAINTXT;
-            break;
-        case 8:
-            snprintf(name, sizeof name, "CHAIN%03u.TXT", config->node);
-            break;
-        default:
-            return false;
-        }
-        size_t length = strlen(path);
-        const char *slash = length > 0 && path[length - 1] != '/' && path[length - 1] != '\\'
-            ? "/" : "";
-        if (length + strlen(slash) + strlen(name) >= sizeof od_control.info_path)
-            return false;
-        snprintf(od_control.info_path, sizeof od_control.info_path, "%s%s%s", path, slash, name);
-        if ((config->drop_type == 2 || config->drop_type == 6 || config->drop_type == 8)
-            && !load_legacy_drop(config))
-            return false;
-#ifndef ODPLAT_DOS32
-        /* The current OpenDoors SDK also supports inherited BBS sockets. */
-        if (config->drop_type == 0 && length + strlen(slash) + sizeof "door32.sys"
-            <= sizeof od_control.info_path) {
-            char socket_path[sizeof od_control.info_path];
-            snprintf(socket_path, sizeof socket_path, "%s%sdoor32.sys", path, slash);
-            FILE *drop = fopen(socket_path, "rb");
-            if (drop) {
-                fclose(drop);
-                strcpy(od_control.info_path, socket_path);
-                od_control.od_info_type = DOOR32SYS;
-            }
-        }
-#endif
 #ifndef ODPLAT_NIX
         /* Disabling FOSSIL selects a UART driver that Unix OpenDoors lacks. */
         od_control.od_no_fossil = !config->fossil;
@@ -451,6 +454,18 @@ static bool init_door(const struct pit417_config *config, const struct options *
         return false;
 #endif
     od_init();
+    if (options->mode == LAUNCH_BBS) {
+        /* OpenDoors can search again if the file disappears during startup. */
+        unsigned expected = drop_formats[config->drop_type];
+        unsigned actual = od_control.od_info_type;
+        if (expected != CUSTOM && actual != expected
+            && !(expected == DOORSYS_GAP && (actual == DOORSYS_WILDCAT || actual == DOORSYS_DRWY))) {
+            fprintf(stderr, "OpenDoors did not load %s.\n", pit417_door_files[config->drop_type]);
+            od_control.od_info_type = NO_DOOR_FILE;
+            od_exit(1, FALSE);
+            return false;
+        }
+    }
 #ifdef ODPLAT_NIX
     if (options->mode != LAUNCH_BBS && od_control.od_com_method == COM_STDIO && setlocale(LC_CTYPE, ""))
         od_control.od_cp437_to_utf8_out = !stricmp(nl_langinfo(CODESET), "UTF-8");
