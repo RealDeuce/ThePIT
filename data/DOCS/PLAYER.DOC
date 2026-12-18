@@ -23,7 +23,7 @@
 
 
 
-                            T H E   P I T  v4.17
+                            T H E   P I T  v4.20
                             ~~~~~~~~~~~~~~~~~~~~
 
                                PLAYERS MANUAL
@@ -127,10 +127,9 @@
                                 Introduction
                                 ~~~~~~~~~~~~
 
-        Welcome to The Pit 4.17, the latest release from Midas Touch Software.
-        This document has been prepared with the new player in mind. It
-        explains step by step by step how to play, with special attention to
-        new features introduced in this version.
+        Welcome to The Pit 4.20. This document has been prepared with the new
+        player in mind. It explains step by step by step how to play, with
+        special attention to new features introduced in this version.
 
 
 
@@ -173,6 +172,7 @@
         foolish mortals wishing to challenge them.
 
         These fights are profitable, but usually very short.
+
 
 
 
@@ -458,8 +458,8 @@ Visual Display Area
                                 a lot more fun in the process.
 
         <C> Challenge/View      The most popular option in The Pit. Remember
-                                you can only challenge one player per game.
-                                It's always a good idea to <V> View a player
+                                you can make three challenges per day. It's
+                                always a good idea to <V> View a player
                                 before you take him on.
 
         <!> Multiline Chat      When you enter this area you can chat with

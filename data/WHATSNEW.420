@@ -27,7 +27,12 @@ UPGRADE PROCESS
 
            cmake --install build --prefix /path/to/pit --component Runtime
 
-        3) From the game directory, run PIT /LOCAL /TEXT (on Unix,
+        3) If your BBS uses DOOR32.SYS or BBSDEV.DRP, run CONTROL and
+           select that file under Door File Settings in each PIT
+           configuration you use. PIT no longer looks for either file
+           when DOOR.SYS is selected.
+
+        4) From the game directory, run PIT /LOCAL /TEXT (on Unix,
            ./pit /LOCAL /TEXT) and check an existing player. On a Unix
            BBS, also make a test call through the normal door entry.
            For node 1 with door.sys, use ./pit /NODE=1 and confirm

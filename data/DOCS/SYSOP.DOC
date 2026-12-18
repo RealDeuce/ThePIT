@@ -23,7 +23,7 @@
 
 
 
-                    THE PIT v4.17 - SYSOP DOCUMENTATION
+                    THE PIT v4.20 - SYSOP DOCUMENTATION
                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
                          Written by James R. Berry
@@ -73,7 +73,7 @@
                         What's in the Archive     -  Pg. 3
                         Sysop Commands            -  Pg. 4
                         Features of the Game      -  Pg. 5
-                        Please Register!          -  Pg. 6
+
 
 
 
@@ -127,8 +127,8 @@
                                WHAT'S IN THE ARCHIVE
                                ---------------------
 
-   FILES INCLUDED IN PIT4XX.ZIP:
-   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+   FILES INCLUDED IN THE PIT:
+   ~~~~~~~~~~~~~~~~~~~~~~~~~~
 
    PIT.EXE      - Executable of THE PIT v4.xx online game.
 
@@ -156,16 +156,16 @@
 
    SYSOP.DOC    - The file you are now reading.
 
-   ORDER.FRM    - Order Form (Fill out to register THE PIT).
+   LICENSE.DOC  - Software License.
 
    HINT.DOC     - Lists hints and other userful information about behind the
                   scenes info on THE PIT. (ie. percentages in regards to the
                   TAVERN and other things like ASSASSINS and the DARK
                   AVENGER)
 
-
-
-
+   Note: On Unix systems the program names are in lower case and do not have
+         the .EXE extension. The .DOC files for the game and the Sysop
+         utilities are in the DOCS directory.
 
 
 
@@ -337,10 +337,10 @@
         It also has animation, mouse control, panning graphics, ADLIB MUSIC,
         and SOUND BLASTER sound effects.
 
-        If you do not already have this terminal it is available for download
-        at:
+        You can use the v4.17 PIT TERMINAL INTERFACE or a version of SyncTERM
+        that supports THE PIT.
 
-                MTS BBS (806)797-2239 (14.4K - 24 hrs)
+
 
 
 
@@ -364,65 +364,4 @@
 
 
                                      6
-
-
-
-
-                               PLEASE REGISTER!
-                               ~~~~~~~~~~~~~~~~
-
-        The continued support of this game and others of similar quality
-        depend soley upon registration. It is simple logic that if a
-        programmer is not payed for his (or her) efforts, then the programmer
-        will work go to work for someone else and games like this one will
-        disappear.
-
-
-                               UPGRADE POLICY
-                               ~~~~~~~~~~~~~~
-
-        You can register for the low price of only $23.00 + Shipping
-        (See ORDER.FRM). There are several ways to register this game. And
-        they are all listed in our registration form. (See ORDER.FRM)
-
-        All MINOR bug fixes (v4.01 - v4.99) are FREE if DOWNLOADED from our
-        BBS.  All additional MAJOR versions (v5.0, v6.0, ect.) cost about
-        $6.95 + Shipping.
-
-
-                                   BUGS!
-                                   ~~~~~
-
-        If you have found a bug or you have a question or suggestion, please
-        call our BBS:
-
-                          MIDAS TOUCH SOFTWARE BBS
-                             14.4K - 24hrs/Day
-                               (806)797-2239
-
-
-        Or call our CUSTOMER SUPPORT phone number:
-
-                            MIDAS TOUCH SOFTWARE
-                               (806)796-1781
-                           [MON-FRI 10AM-7PM CST]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-                                     7
 

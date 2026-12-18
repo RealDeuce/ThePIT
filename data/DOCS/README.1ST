@@ -1,33 +1,123 @@
 
 
-THE PIT v4.17 - README.1ST
+THE PIT v4.20 - README.1ST
 
-You now have THE PIT v4.17.
+You now have THE PIT v4.20.
 
 The INSTALL.DOC gives you details on how to install THE PIT. Or if you are
-thoroughly familar with the setup of this game, just run the INSTALL.BAT
-enter CONTROL and set your system up as you see fit.
+thoroughly familiar with the setup of this game, just unzip the files into
+an empty directory, enter CONTROL and set your system up as you see fit.
 
-Please call us if you have any difficulties. We are always happy to help.
-
-MIDAS TOUCH SOFTWARE (voice): (806)796-1781 [10AM - 7PM Central/MON - FRI]
+If you are upgrading from v4.17, v4.18 or v4.19, see the WHATSNEW files.
 
 CONTENTS OF ARCHIVE
 ~~~~~~~~~~~~~~~~~~~
-README.1ST              - You are reading it.
+On Unix systems use lower case program names and omit the .EXE extension.
 
-INSTALL.BAT             - Batch file that sets up THE PIT
+PIT.EXE                 - THE PIT v4.20 online game
+CONTROL.EXE             - PIT Control Station
+PEDIT.EXE               - Player Editor
+PITEDIT.EXE             - PIT Game Editor
+PITBUILD.EXE            - Rebuilds the player files and rankings
+PBULL.EXE               - Creates a Top 10 bulletin for your BBS
 
-INSTALL.DOC             - Documentation on how to install THE PIT v4.17
+DOS4GW.EXE              - DOS extender (DOS only)
+install-xtrn.ini        - Synchronet installation file (except DOS)
+opendoors-local-display - Local display program for some Unix systems
 
-ORDER.FRM               - Register to go higher than 8th level. A registered
-                          version can be played to the 500th level.
+FILE_ID.DIZ             - Description of THE PIT for your BBS file listing
+WHATSNEW.418            - Changes and upgrade procedure for v4.18
+WHATSNEW.419            - Changes and upgrade procedure for v4.19
+WHATSNEW.420            - Changes and upgrade procedure for v4.20
+LICENSE.DOC             - Software License
+COPYING                 - GNU General Public License
+THIRDPAR.TXT            - Third party notices
 
-PIT417E.ZIP             - The executable files for THE PIT v4.17
-        CONFIG.ZIP      - PIT Configuration Files
-        DOCS.ZIP        - Complete documentation
-        GAMES.ZIP       - PIT Editable Game Files (DEFAULT.PIT)
+PITDAT.DAT              - Player count and daily log information
+PITNODE.LST             - PIT configuration assigned to each BBS node
+MLTNODE.LST             - Players on line in multiline games
+CHATNODE.LST            - Messages between nodes
 
-PIT417G.ZIP             - The graphics files required by THE PIT v4.17
+PIT.MNU                 - Game menus
+PIT.TLF                 - Enhanced ANSI screens
+PIT.RLF                 - Regular ANSI screens
+INSTRUCT.TLF            - ANSI instructions
+CONTROL.TLF             - Control Station screens
+PEDIT.TLF               - Player Editor screens
+PITEDIT.TLF             - Game Editor screens
+PITEDIT.DFX             - Game Editor definitions
+PITMSL.ADF              - ANSI projectiles
 
+
+
+
+
+
+
+
+
+
+
+                                     1
+
+
+
+
+CONTENTS OF ARCHIVE (Continued)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+PIT.GLF                 - Graphics screens
+INSTRUCT.GLF            - Instructions in graphics mode
+PITFNT.NDF              - Fonts
+PITPCX.NDF              - Pictures
+PITFAC.NDF              - Portraits
+PITICN.NDF              - Players and enemies in the Arena
+PITMSL.NDF              - Projectiles in graphics mode
+PITVOC.NDF              - Sound effects
+PITBAR.NDF              - Slot machine reels
+PITCRD.NDF              - Playing cards
+ROULETTE.NDF            - Roulette wheel and ball positions
+
+The following directories are in the PIT directory.
+
+BATTLE                  - Saved Arena battles. This directory is empty
+                          when you first install THE PIT.
+
+CONFIG                  - PIT Configuration Files
+        DEFAULT.CFG     - Default configuration
+        HST14K.CFG      - HST 14.4K modem
+        SPORTSTR.CFG    - HST Sportster 14.4K modem
+        STD2400.CFG     - Standard 2400 baud modem
+        VIVA14K.CFG     - Viva 14.4K modem
+        ZOOM14K.CFG     - Zoom 14.4K modem
+
+GAME                    - PIT Editable Game Files
+        DEFAULT.PIT     - Default game
+
+DOCS                    - Complete documentation
+        README.1ST      - You are reading it.
+        INSTALL.DOC     - Documentation on how to install THE PIT v4.20
+        SYSOP.DOC       - Sysop's Manual
+        PLAYER.DOC      - Player's Manual
+        HINTS.DOC       - Hints for the Sysop
+        CONTROL.DOC     - PIT Control Station
+        PEDIT.DOC       - Player Editor
+        PITEDIT.DOC     - PIT Game Editor
+        PITBUILD.DOC    - PIT File Rebuilder
+        PBULL.DOC       - Bulletin Creator
+
+LICENSES                - Third party licenses
+        OPENDOOR.TXT    - OpenDoors
+        XPDEV.TXT       - Synchronet xpdev
+        SYNCTERM.TXT    - SyncTERM console (when included)
+        UNICODE.TXT     - Unicode data (when included)
+
+
+
+
+
+
+
+
+                                     2
 

@@ -24,7 +24,7 @@
 
 
 
-                            CONTROL STATION v4.17
+                            CONTROL STATION v4.20
                             ~~~~~~~~~~~~~~~~~~~~~
                                SYSOP'S MANUAL
 
@@ -136,9 +136,9 @@
 
                             System Requirements
                             ~~~~~~~~~~~~~~~~~~~
-        The Pit 4.x can run on any IBM system.  It takes up 310k of memory
-        and 2 Megs of disk space initially.  It is possible to play The Pit
-        in Local mode without being connected to a BBS.
+        The Pit 4.20 can run under Windows, macOS, FreeBSD, Linux and
+        32 bit DOS.  It is possible to play The Pit in Local mode without
+        being connected to a BBS.
 
         This version of The Pit supports multi-line BBS's. Specific
         information is provided later in this document.
@@ -272,8 +272,8 @@
 
         A. Fossil Driver Usage
            ~~~~~~~~~~~~~~~~~~~
-                This defaults to "Inactive". Normally THE PIT uses its own
-                internal communication routines to handle the modem.
+                This defaults to "Inactive". On Unix systems this setting
+                is ignored.
 
                 Sometimes the fossil driver is required for our software to
                 run on your BBS system. If you have X00.SYS, BNU.SYS, or a
@@ -376,7 +376,7 @@
         A. BBS Door File Type
            ~~~~~~~~~~~~~~~~~~
                 You can select which BBS door file your BBS system passes its
-                user information through. We currently support 9 different
+                user information through. We currently support 11 different
                 door file types.
 
         B. Path To Door File Type
@@ -614,7 +614,8 @@
 
 11. LAN/Multitasker
     ~~~~~~~~~~~~~~~
-        Select which kind of mutliline platform you are running.
+        The following descriptions apply to the original DOS game only.
+        THE PIT now uses file locking regardless of this selection.
 
         A. None
            ~~~~
@@ -658,6 +659,20 @@
                 game will require that SHARE be loaded, and time slices will
                 be given up under Windows.
 
+
+
+
+
+
+
+
+
+
+                                     11
+
+
+
+
         F. Net Bios Compat. LAN
            ~~~~~~~~~~~~~~~~~~~~
                 This selection tells THE PIT that a netbios compatible LAN is
@@ -668,26 +683,11 @@
                 "Desqview" could also be chosen if you are running a
                 combination of Desqview and Netbios.
 
-                                     11
-
-
-
-
 12. PIT Game Setting
     ~~~~~~~~~~~~~~~~
         Select which set of game data files to use in THE PIT. This will
         control which set of weapons, armor, enemy's, ect will be used for
         game play.
-
-
-
-
-
-
-
-
-
-
 
 
 

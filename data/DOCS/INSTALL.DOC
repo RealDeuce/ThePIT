@@ -25,7 +25,7 @@
 
 
 
-                        HOW TO INSTALL THE PIT v4.17
+                        HOW TO INSTALL THE PIT v4.20
                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                          Written by James R. Berry
 
@@ -128,9 +128,9 @@ Copyright 1990-95 (c) by James R. Berry, all rights reserved.
                          ~~~~~~~~~~~~~~~~~~~~~~~~~
 
         If you are running a version older than v4.x of THE PIT online game,
-        you will have to install this version as a new game. The game has
-        gone through so many changes in the last year that writing a
-        conversion program would have been a major undertaking.
+        you will have to install this version as a new game. If you are
+        running v4.0x, use the v4.15 or v4.17 upgrade to convert your game
+        files first. Game files from v4.15 on need no conversion.
 
 
 RUNNING THE PIT without a BBS
@@ -140,14 +140,14 @@ RUNNING THE PIT without a BBS
 
         PIT /LOCAL
 
-        Although this does not require a BBS to be hooked up to the game in
-        order to run it. It still requires some configuration with the
-        CONTROL.EXE before it will run properly.
+        This does not require a BBS to be hooked up to the game in order to
+        run it. If you wish to play in ANSI instead of graphics mode, type
+        PIT /LOCAL /TEXT.
 
+        PIT.EXE now runs both the graphics and ANSI versions of THE PIT.
 
-
-
-
+        On a Unix system use lower case letters and type ./pit /LOCAL or
+        ./control, etc. For a BBS call on node 1 use ./pit /NODE=1.
 
 
 
@@ -190,11 +190,9 @@ INSTALLING THE PIT v4.xx (Single Line)
 
         01) Create a directory called PIT4.
 
-        02) Copy all files from this disk into that directory
+        02) Unzip THE PIT into that directory, keeping the subdirectories.
 
-        03) <Type at prompt> INSTALL <Enter>
-
-            The installation batch file will set everything up for you.
+        03) <Type at prompt> CD PIT4 <Enter>
 
         04) <Type at prompt> CONTROL <Enter>
 
@@ -241,6 +239,8 @@ INSTALLING THE PIT v4.xx (Single Line)
 
 
 
+
+
                                      4
 
 
@@ -251,11 +251,9 @@ INSTALLING THE PIT v4.xx (MultiLine)
 
         01) Create a directory called PIT4.
 
-        02) Copy all files from this disk into that directory
+        02) Unzip THE PIT into that directory, keeping the subdirectories.
 
-        03) <Type at prompt> INSTALL <Enter>
-
-            The installation batch file will set everything up for you.
+        03) <Type at prompt> CD PIT4 <Enter>
 
         04) <Type at prompt> CONTROL <Enter>
 
@@ -294,6 +292,8 @@ INSTALLING THE PIT v4.xx (MultiLine)
         14) Set Up Multiline Batch File (See Next Section)
 
         15) Continue with the Installation for your particular BBS type.
+
+
 
 
 
@@ -374,7 +374,7 @@ I. WWIV (CHAIN.TXT):
 
         Do a CHAINEDIT and place the following into it:
 
-                A. Description  : THE PIT v4.17
+                A. Description  : THE PIT v4.20
                 B. Filename     : RUNPIT %1   <--- Corresponds to RUNPIT.BAT
                 C. SL           :
                 D. AR           :

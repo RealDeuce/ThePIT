@@ -7,12 +7,8 @@ document compatibility with the original graphics terminal and the 4.19 door.
 
 For upgrade instructions and fixes since 4.18, see [WHATSNEW.419](data/WHATSNEW.419).
 
-Full installs include the original DOS 4.17 manuals and `README.1ST` in
-[`DOCS/`](data/DOCS/). Start with `PLAYER.DOC` for gameplay or
-`SYSOP.DOC` for BBS administration. The installation and registration
-instructions describe the 1995 release. Use the [current installation
-instructions](#install-into-a-game-directory) for this port. No registration
-is required.
+Full installs include the manuals and `README.1ST` in [`DOCS/`](data/DOCS/).
+Start with `PLAYER.DOC` for gameplay or `SYSOP.DOC` for BBS administration.
 
 The PIT source and game data are licensed under the GNU General Public
 License, version 2 or any later version (`GPL-2.0-or-later`). See [COPYING](COPYING) and
@@ -182,8 +178,13 @@ The recipe uses `BBSDEV.DRP` when Synchronet supports it. The drop file tells
 OpenDoors whether to send CP437 or translate the ANSI display to UTF-8. The
 recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass through
 intact. Builds with that mode but without `BBSDEV.DRP` use `DOOR32.SYS` with
-CP437 output. Keep The PIT's drop-file format set to its default `DOOR.SYS`
-for that fallback.
+CP437 output.
+
+In `control`, choose **Edit Pit Configuration** and open **Door File Settings**.
+Set **BBS Door File Type** to match SCFG in each configuration you use.
+Select `BBSDEV.DRP` for the full path supplied by Synchronet in `BBSDEV_DRP`
+or `DOOR32.SYS` for the node directory supplied by `/PATH`. Existing
+installations using either format must change the default `DOOR.SYS` setting.
 
 If you already registered The PIT with `DOOR32.SYS` on a Synchronet version
 that supports `BBSDEV.DRP`, change the door's **BBS Drop File Type** to
