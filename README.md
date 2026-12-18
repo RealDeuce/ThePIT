@@ -7,6 +7,13 @@ document compatibility with the original graphics terminal and the 4.19 door.
 
 For upgrade instructions and fixes since 4.18, see [WHATSNEW.419](data/WHATSNEW.419).
 
+Full installs include the original DOS 4.17 manuals and `README.1ST` in
+[`DOCS417/`](data/DOCS417/). Start with `PLAYER.DOC` for gameplay or
+`SYSOP.DOC` for BBS administration. The installation and registration
+instructions describe the 1995 release. Use the [current installation
+instructions](#install-into-a-game-directory) for this port. No registration
+is required.
+
 The PIT source and game data are licensed under the GNU General Public
 License, version 2 or any later version (`GPL-2.0-or-later`). See [COPYING](COPYING) and
 [LICENSE.DOC](data/LICENSE.DOC). Third-party components carry their own

@@ -1,0 +1,21 @@
+
+
+
+
+
+THE PIT v4.17 - PIT FILE REBUILDER
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+     PITBUILD.EXE is a program used to rebuild the data files of THE PIT.
+
+     This program will examine each player record, verifying that each
+     player's account is valid. If any data corruption exists in a player
+     record the player will be rebuilt if possible, otherwise their account
+     is deleted.
+
+     The program will also run through the rank files and will rebuild the
+     listing based on the changes made in the database of player accounts.
+
+     If for any reason the game is failing because of data corruption, this
+     program is the first step recommended to correct data file errors.
+
+
