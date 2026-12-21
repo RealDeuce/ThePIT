@@ -32,7 +32,7 @@ struct session {
     bool first_login_today, finished;
     bool departing, arena_defeated, no_music, demo;
     bool online, in_chat, live_defeated;
-    bool pterm_handoff, pterm_utf8;
+    bool pterm_handoff;
     bool pterm_ended, pterm_end_failed, pterm_idle_notice;
     uint32_t pterm_last_key;
     uint16_t pterm_drop_key, pterm_more_time_key, pterm_less_time_key;

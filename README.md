@@ -11,6 +11,9 @@ select it in CONTROL under Door File Settings before reopening the door.**
 See [WHATSNEW.420](data/WHATSNEW.420) for upgrade instructions and fixes
 since 4.19.
 
+See [WHATSNEW.421](data/WHATSNEW.421) for changes and upgrade instructions
+for the upcoming 4.21 release.
+
 Full installs include the manuals and `README.1ST` in [`DOCS/`](data/DOCS/).
 Start with `PLAYER.DOC` for gameplay or `SYSOP.DOC` for BBS administration.
 
@@ -54,7 +57,7 @@ CMake uses Git and FetchContent to fetch and build the pinned OpenDoors
 revision with the same toolchain as PIT. Keep a separate build directory
 for each target. To configure offline, add
 `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors` and point it at a
-checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/89ee47d69558e9ea512169d7c98d7e9001e76792).
+checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/0c9793eed54db17db37dab44b0c8334b8f3f14b5).
 The release source ZIP includes that source tree in `opendoors/`.
 
 ## FreeBSD and Linux

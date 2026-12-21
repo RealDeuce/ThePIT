@@ -1,0 +1,67 @@
+
+
+                        THE PIT v4.21 - WHATS NEW
+                        ~~~~~~~~~~~~~~~~~~~~~~~~
+
+UPGRADE PROCESS
+~~~~~~~~~~~~~~~
+
+        The v4.21 programs use the existing v4.20 configuration, game
+        data, and player files, including saved Arena battles.
+
+        1) Take the door offline on all nodes. Once every player has
+           left, close the Sysop utilities and back up the entire game
+           directory, including CONFIG, GAME, and BATTLE.
+
+        2) Unpack the binary ZIP for your system in a separate
+           directory. Copy pit, control, pedit, pitedit, pitbuild, and
+           pbull into your existing game directory. On Windows and DOS
+           these programs have the .EXE extension. On DOS, also copy
+           DOS4GW.EXE. If the ZIP includes opendoors-local-display,
+           copy it alongside pit. Keep your node lists, configuration,
+           game data, and player files in place.
+
+           If you built from source, install the Runtime component
+           into your existing game directory. For example, replace
+           build and /path/to/pit with your build and game directories.
+
+           cmake --install build --prefix /path/to/pit --component Runtime
+
+           To install the manuals, copy the DOCS directory from the
+           ZIP or data/DOCS from the source tree into your game
+           directory.
+
+        3) No changes to CONTROL or the BBS settings are needed for
+           a working v4.20 installation. If you are upgrading from an
+           earlier version, also follow the instructions in the
+           intervening WHATSNEW files. In particular, see WHATSNEW.420
+           for the DOOR32.SYS and BBSDEV.DRP settings in CONTROL.
+
+        4) From the game directory, run PIT /LOCAL /TEXT (on Unix,
+           ./pit /LOCAL /TEXT) and check an existing player. Make a
+           test call through the BBS. If you use PIT Terminal, check
+           that you can enter graphics mode and return to the BBS.
+           Then reopen the door to callers.
+
+
+
+
+
+
+CHANGES MADE
+~~~~~~~~~~~~
+
+        1) PIT TERMINAL COMMUNICATIONS
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                PIT now uses the new OpenDoors od_send() function to
+                send binary data without changing the character set
+                used for ANSI screens. If a write fails or times out
+                after 10 seconds, PIT stops the exchange. The legacy
+                Windows DOOR32.DLL driver still uses the old output
+                routine. The new timeout applies to DOOR32.SYS sockets.
+
+                The PIT Terminal protocol is unchanged. On Synchronet,
+                keep Untranslated I/O enabled and leave Translate
+                Character Set at No.
+
+

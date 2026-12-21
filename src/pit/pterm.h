@@ -7,6 +7,7 @@
 
 #define PIT417_PTERM_MAX_PAYLOAD 512
 #define PIT417_PTERM_PREFIX 0x05
+#define PIT417_PTERM_WAIT_MS 10000
 
 struct pit417_pterm {
     void *context;

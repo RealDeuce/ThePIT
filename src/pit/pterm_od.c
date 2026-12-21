@@ -42,8 +42,18 @@ static bool write_remote_bytes(void *context, const char *data, size_t size)
     (void)context;
     if (!od_carrier())
         return false;
-    od_disp(data, (INT)size, FALSE);
-    return true;
+#ifdef ODPLAT_WIN32
+    /* The legacy DOOR32.DLL only supports uncounted writes. Its CP437
+     * sessions can still use od_disp(). DOOR32.SYS sockets use od_send(). */
+    if (od_control.od_com_method == COM_DOOR32 && !od_control.od_cp437_to_utf8_out) {
+        od_disp(data, (INT)size, FALSE);
+        return true;
+    }
+#endif
+    /* A timeout can leave a partial frame on the wire. Only a complete
+     * write can proceed to the protocol's ACK and retry handling. */
+    INT sent;
+    return od_send(data, (INT)size, &sent, PIT417_PTERM_WAIT_MS) == OD_SEND_OK;
 }
 
 const struct pit417_pterm pit417_pterm_opendoors = {

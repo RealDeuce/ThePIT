@@ -1,6 +1,7 @@
-"""Exercise the real OpenDoors countdown and PIT player save over a local socket."""
+"""Exercise OpenDoors PTERM output, the countdown and PIT player saves over a local socket."""
 
 import binascii
+from contextlib import contextmanager
 import datetime
 import os
 from pathlib import Path
@@ -12,6 +13,9 @@ import tempfile
 
 
 DROP_TYPES = {"door.sys": 0, "door32.sys": 9, "BBSDEV.DRP": 10}
+
+# Keep socket tests off the desktop unless a display was explicitly selected.
+os.environ.setdefault("OPENDOORS_LOCAL_DISPLAY", "off")
 
 
 def expect(peer, prompt):
@@ -46,9 +50,9 @@ def check_missing_drop(directory, name):
         raise AssertionError(f"Expected a missing {name} error, got {result.stderr!r}")
 
 
-def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
+@contextmanager
+def call(directory, seconds, name):
     select_drop(directory, name)
-    profile = directory / "PLAYER.DAT"
     deadline = ""
     if seconds:
         end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
@@ -80,25 +84,55 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
                               stdin=subprocess.DEVNULL, pass_fds=(door.fileno(),)) as game:
             door.close()
             try:
-                expect(peer, b"<Space Bar>")
-                peer.sendall(b" ")
-                if not profile.exists():
-                    expect(peer, b"COLOR MONITOR")
-                    peer.sendall(b"yne\r\r\r")
-                    expect(peer, b"<PRESS ANY KEY>")
-                    peer.sendall(b" ")
-                expect(peer, b"FAST LOGON")
-                peer.sendall(b"y")
-                expect(peer, b"<?>Menu?")
-                if not expire:
-                    peer.sendall(b"x")
-                expect(peer, b"RETURNING YOU TO THE SYSTEM")
-                status = game.wait(timeout=5)
-                if status != (3 if expire else 0):
-                    raise AssertionError(f"Unexpected PIT exit status {status}")
+                yield peer, game
             finally:
                 if game.poll() is None:
                     game.kill()
+
+
+def check_pterm(directory):
+    # Request PTERM version 415 on a UTF-8 call. The first startup
+    # record is the single-node flag (zero) with two high-bit CRC bytes.
+    ack = b"\x06\x06"
+    yes = bytes.fromhex("18 01 00 59 56 1e 04")
+    request = bytes.fromhex("05 18 01 00 05 0a 1e 04 18 02 00 01 00 f0 e3 04 "
+                            "18 02 00 50 00 f0 b2 04")
+    version = bytes.fromhex("18 02 00 9f 01 01 63 04")
+    flag = bytes.fromhex("18 02 00 00 00 f0 e2 04")
+    with call(directory, 0, "BBSDEV.DRP") as (peer, game):
+        expect(peer, b"\x1b[1;1H\x1b[1;1H")
+        peer.sendall(request + ack * 2 + version + ack)
+        with peer.makefile("rb") as stream:
+            handshake = ack * 3 + yes * 2 + ack + yes
+            for expected in (handshake + flag, flag, flag):
+                received = stream.read(len(expected))
+                if received != expected:
+                    raise AssertionError(f"Unexpected PTERM output {received.hex()}")
+                # Reject the record to check retransmission and end the session.
+                peer.sendall(b"\x15\x15")
+            if game.wait(timeout=5) != 1:
+                raise AssertionError("Expected PIT to stop after three rejections")
+
+
+def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
+    profile = directory / "PLAYER.DAT"
+    with call(directory, seconds, name) as (peer, game):
+        expect(peer, b"<Space Bar>")
+        peer.sendall(b" ")
+        if not profile.exists():
+            expect(peer, b"COLOR MONITOR")
+            peer.sendall(b"yne\r\r\r")
+            expect(peer, b"<PRESS ANY KEY>")
+            peer.sendall(b" ")
+        expect(peer, b"FAST LOGON")
+        peer.sendall(b"y")
+        expect(peer, b"<?>Menu?")
+        if not expire:
+            peer.sendall(b"x")
+        expect(peer, b"RETURNING YOU TO THE SYSTEM")
+        status = game.wait(timeout=5)
+        if status != (3 if expire else 0):
+            raise AssertionError(f"Unexpected PIT exit status {status}")
     # PIT417_PROFILE_MINUTES in the first 4.17 player record.
     return int.from_bytes(profile.read_bytes()[0xc9:0xcb], "little")
 
@@ -106,6 +140,7 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
 with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
     directory = Path(work) / "game"
     shutil.copytree(sys.argv[2], directory)
+    check_pterm(directory)
     for name in ("door.sys", "door32.sys"):
         play(directory, 0, name=name)
         (directory / name).unlink()

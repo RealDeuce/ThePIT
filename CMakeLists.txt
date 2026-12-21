@@ -31,7 +31,7 @@ function(pit_add_opendoors)
 
     FetchContent_Declare(OpenDoors
         GIT_REPOSITORY https://github.com/RealDeuce/OpenDoors.git
-        GIT_TAG 89ee47d69558e9ea512169d7c98d7e9001e76792
+        GIT_TAG 0c9793eed54db17db37dab44b0c8334b8f3f14b5
         SOURCE_SUBDIR "${opendoors_subdir}")
     FetchContent_MakeAvailable(OpenDoors)
 

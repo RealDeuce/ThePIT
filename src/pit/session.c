@@ -839,7 +839,6 @@ static void pterm_handoff(struct session *session, bool normal)
     static const char reset[] = "\033[0;37;40m";
     static const char clear[] = "\033[2J";
     static const char returning[] = "RETURNING YOU TO THE SYSTEM...\r\n";
-    od_control.od_cp437_to_utf8_out = session->pterm_utf8;
     if (!od_carrier())
         return;
     od_disp(reset, sizeof reset - 1, FALSE);
@@ -3871,8 +3870,6 @@ static enum pit417_pterm_activation read_opening(struct session *session, bool t
         session->pterm_handoff = true;
         session->screen.local_only = true;
         show_connection_status(&session->screen, 4);
-        session->pterm_utf8 = od_control.od_cp437_to_utf8_out != 0;
-        od_control.od_cp437_to_utf8_out = FALSE;
         enum pit417_pterm_activation activation = pit417_pterm_activate(&pit417_pterm_opendoors);
         if (activation == PIT417_PTERM_ACTIVE) {
             show_connection_status(&session->screen, 5);
@@ -3880,7 +3877,6 @@ static enum pit417_pterm_activation read_opening(struct session *session, bool t
         } else if (activation == PIT417_PTERM_ANSI) {
             session->pterm_handoff = false;
             session->screen.local_only = false;
-            od_control.od_cp437_to_utf8_out = session->pterm_utf8;
         } else {
             show_connection_status(&session->screen, 6);
             if (activation == PIT417_PTERM_REJECTED

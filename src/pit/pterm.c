@@ -10,7 +10,6 @@ enum {
     PTERM_END = 0x04,
     PTERM_ACK = 0x06,
     PTERM_NAK = 0x15,
-    PTERM_WAIT_MS = 10000,
     PTERM_RETRY_LIMIT = 3,
     PTERM_VERSION = 415
 };
@@ -23,9 +22,9 @@ static uint32_t now(const struct pit417_pterm *link)
 static int read_before(const struct pit417_pterm *link, uint32_t start)
 {
     uint32_t elapsed = now(link) - start;
-    if (elapsed >= PTERM_WAIT_MS)
+    if (elapsed >= PIT417_PTERM_WAIT_MS)
         return -1;
-    return link->read_byte(link->context, PTERM_WAIT_MS - elapsed);
+    return link->read_byte(link->context, PIT417_PTERM_WAIT_MS - elapsed);
 }
 
 static bool find_byte(const struct pit417_pterm *link, int marker)
@@ -61,8 +60,8 @@ static int wait_for_timed_key_ack(const struct pit417_pterm *link, uint32_t star
         return 0;
     uint32_t wait_started = now(link);
     uint32_t elapsed;
-    while ((elapsed = now(link) - wait_started) < PTERM_WAIT_MS / 2) {
-        int byte = link->read_byte(link->context, PTERM_WAIT_MS / 2 - elapsed);
+    while ((elapsed = now(link) - wait_started) < PIT417_PTERM_WAIT_MS / 2) {
+        int byte = link->read_byte(link->context, PIT417_PTERM_WAIT_MS / 2 - elapsed);
         if (byte < 0)
             break;
         if (byte == PTERM_ACK && read_before(link, started) == PTERM_ACK)
