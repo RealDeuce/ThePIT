@@ -64,4 +64,24 @@ CHANGES MADE
                 keep Untranslated I/O enabled and leave Translate
                 Character Set at No.
 
+        2) DOOR32.SYS TELNET CONNECTIONS
+           ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                New players using PIT Terminal could get stuck at
+                "We are checking for duplications..." after entering
+                an alias. If the terminal sent Enter as a single
+                carriage return, OpenDoors waited for another byte
+                while the terminal waited for PIT to reply. PIT now
+                receives Enter immediately.
+
+                On Windows and Unix, OpenDoors asks the terminal for
+                its Telnet STATUS when the BBS passes a Telnet socket
+                to PIT. If the terminal replies, OpenDoors uses the
+                reported BINARY setting for each direction. Play can
+                start without waiting for a reply.
+
+                On Windows, OpenDoors also sets the inherited socket
+                to nonblocking mode so the send timeout works even
+                when the send buffer fills. The socket stays in that
+                mode when PIT returns control to the BBS.
+
 
