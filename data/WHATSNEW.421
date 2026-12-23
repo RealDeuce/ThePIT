@@ -86,7 +86,22 @@ CHANGES MADE
                 reported BINARY setting for each direction. Play can
                 start without waiting for a reply.
 
-        3) SOCKET OUTPUT
+
+
+
+
+        3) ANSI TEXT INPUT
+           ~~~~~~~~~~~~~~~
+                Players can now type accented letters in ANSI fields
+                such as their alias and attack phrase. OpenDoors 6.40
+                reads the terminal encoding from BBSDEV.DRP. On Unix,
+                PIT uses the locale for /STDIO and local terminal play.
+
+                PIT stores text in CP437 as before. On UTF-8 terminals,
+                characters outside CP437 are skipped. PIT Terminal
+                continues to use the original binary protocol.
+
+        4) SOCKET OUTPUT
            ~~~~~~~~~~~~~
                 OpenDoors now disables Nagle's algorithm for the
                 entire TCP call, including ANSI screens and PIT

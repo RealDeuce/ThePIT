@@ -53,11 +53,7 @@ static WORD keep_non_pit_key(WORD key)
     return key;
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL pit_personality(BYTE operation)
-#else
-static void pit_personality(BYTE operation)
-#endif
+static void ODCALLBACK pit_personality(BYTE operation)
 {
     if (operation == PEROP_INITIALIZE || operation == PEROP_DEINITIALIZE) {
         for (unsigned i = 0; i < sizeof operator_keys / sizeof operator_keys[0]; ++i) {
@@ -467,8 +463,10 @@ static bool init_door(const struct pit417_config *config, const struct options *
         }
     }
 #ifdef ODPLAT_NIX
-    if (options->mode != LAUNCH_BBS && od_control.od_com_method == COM_STDIO && setlocale(LC_CTYPE, ""))
+    if (options->mode != LAUNCH_BBS && od_control.od_com_method == COM_STDIO && setlocale(LC_CTYPE, "")) {
         od_control.od_cp437_to_utf8_out = !stricmp(nl_langinfo(CODESET), "UTF-8");
+        od_set_input_utf8(od_control.od_cp437_to_utf8_out);
+    }
 #endif
     od_control.user_ansi = TRUE;
     od_control.user_avatar = FALSE;
@@ -952,7 +950,8 @@ unsigned pit417_ansi_edit_line(struct pit417_text *screen, char *text, int row, 
         return edit_operator_ansi_field(screen, text, row, column, width, digits, normal, editing);
 #endif
     return od_edit_str(text, mask, row, column, normal, editing, ' ',
-        EDIT_FLAG_EDIT_STRING | EDIT_FLAG_KEEP_BLANK | EDIT_FLAG_ALLOW_CANCEL | EDIT_FLAG_SHOW_SIZE);
+        EDIT_FLAG_EDIT_STRING | EDIT_FLAG_KEEP_BLANK | EDIT_FLAG_ALLOW_CANCEL | EDIT_FLAG_SHOW_SIZE
+        | (digits ? EDIT_FLAG_NORMAL : EDIT_FLAG_CP437));
 }
 
 static bool edit_signup_field(struct pit417_text *screen, char *text, int row)
@@ -3688,11 +3687,7 @@ static int poll_pterm_local_key(void *context, bool *raw)
     return -1;
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL pterm_operator_key(INT16 key)
-#else
-static void pterm_operator_key(INT16 key)
-#endif
+static void ODCALLBACK pterm_operator_key(INT16 key)
 {
     struct session *session = open_session;
     if (session)
@@ -3784,11 +3779,7 @@ static const char *departure_reason(const struct session *session, bool hangup)
     return session->arena_defeated ? "YOU WERE KILLED IN COMBAT" : "YOU ARE EXITING NORMALLY";
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL time_notice(char *message)
-#else
-static void time_notice(char *message)
-#endif
+static void ODCALLBACK time_notice(char *message)
 {
     if (open_session) {
         if (open_session->pterm_handoff)
@@ -3807,11 +3798,7 @@ static void time_notice(char *message)
         od_disp_str(message);
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL before_exit(void)
-#else
-static void before_exit(void)
-#endif
+static void ODCALLBACK before_exit(void)
 {
 #ifdef ODPLAT_NIX
     /* OpenDoors 17bad17 restores the original stdio baud before this hook,

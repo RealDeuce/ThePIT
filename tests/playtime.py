@@ -157,8 +157,13 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
         peer.sendall(b" ")
         if not profile.exists():
             expect(peer, b"COLOR MONITOR")
-            peer.sendall(b"yne\r\r\r")
+            # Move left over the extra x and use OpenDoors' Ctrl-G to
+            # delete it. The UTF-8 accent should occupy one CP437 cell.
+            peer.sendall("yne\rCaféx".encode("utf-8") + b"\x1b[D\x07!\r\r")
             expect(peer, b"<PRESS ANY KEY>")
+            attack = profile.read_bytes()[0x7e:0xa2].split(b"\0", 1)[0]
+            if attack != b"Caf\x82!":
+                raise AssertionError(f"Unexpected saved attack phrase {attack!r}")
             peer.sendall(b" ")
         expect(peer, b"FAST LOGON")
         peer.sendall(b"y")
@@ -177,6 +182,8 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
     directory = Path(work) / "game"
     shutil.copytree(sys.argv[2], directory)
     check_pterm(directory)
+    if play(directory, 0) != 60:
+        raise AssertionError("Expected 60 minutes after signup")
     for name in ("door.sys", "door32.sys"):
         play(directory, 0, name=name)
         (directory / name).unlink()
@@ -185,8 +192,7 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
 
     # Stock daily allowance is 60 minutes. A deadline within the next
     # minute consumes one OpenDoors tick when the BBS ends the session.
-    for seconds, expire, expected in [(0, False, 60), (6000, False, 60),
-                                      (600, False, 60), (5, True, 59)]:
+    for seconds, expire, expected in [(6000, False, 60), (600, False, 60), (5, True, 59)]:
         saved = play(directory, seconds, expire)
         if saved != expected:
             raise AssertionError(f"BBS limit {seconds}s: saved {saved}, expected {expected}")

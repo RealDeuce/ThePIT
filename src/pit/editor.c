@@ -217,11 +217,7 @@ bool pit417_editor_edit_line(struct pit417_editor *app, int row, int col, char *
     }
 }
 
-#ifdef ODPLAT_DOS32
-static void ODCALL before_exit(void)
-#else
-static void before_exit(void)
-#endif
+static void ODCALLBACK before_exit(void)
 {
 #ifdef ODPLAT_NIX
     /* The pinned SDK restores a placeholder baud before calling this hook. */

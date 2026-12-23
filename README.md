@@ -182,10 +182,11 @@ The recipe sets **Execution Requirements** to `ANSI AND (CP437 OR UTF8)`.
 If you already registered the door, set that field in SCFG.
 
 The recipe uses `BBSDEV.DRP` when Synchronet supports it. The drop file tells
-OpenDoors whether to send CP437 or translate the ANSI display to UTF-8. The
-recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass through
-intact. Builds with that mode but without `BBSDEV.DRP` use `DOOR32.SYS` with
-CP437 output.
+OpenDoors whether the terminal uses CP437 or UTF-8. For UTF-8 callers,
+OpenDoors converts ANSI text input to CP437 and the display back to UTF-8.
+The recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass
+through intact. Builds with that mode but without `BBSDEV.DRP` use
+`DOOR32.SYS` with CP437 input and output.
 
 In `control`, choose **Edit Pit Configuration** and open **Door File Settings**.
 Set **BBS Door File Type** to match SCFG in each configuration you use.
