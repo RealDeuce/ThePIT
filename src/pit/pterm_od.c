@@ -1,6 +1,43 @@
 #include "pterm.h"
 
+#ifdef _WIN32
+#include <winsock2.h>
+#endif
 #include "OpenDoor.h"
+#ifdef ODPLAT_NIX
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#endif
+
+bool pit417_pterm_reliable_stream(void)
+{
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+    /* Raw and Telnet sockets share COM_SOCKET. Local stream sockets
+     * also guarantee ordered delivery, even without TCP options. */
+    int type;
+#ifdef ODPLAT_WIN32
+    int size = sizeof type;
+#else
+    socklen_t size = sizeof type;
+#endif
+    return od_control.od_com_method == COM_SOCKET
+        && getsockopt(od_control.od_open_handle, SOL_SOCKET, SO_TYPE, (char *)&type, &size) == 0
+        && type == SOCK_STREAM;
+#else
+    return false;
+#endif
+}
+
+void pit417_pterm_tcp_nodelay(void)
+{
+#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
+    /* OpenDoors restores the inherited setting when it closes. */
+    const int enabled = 1;
+    (void)setsockopt(od_control.od_open_handle, IPPROTO_TCP, TCP_NODELAY,
+        (const char *)&enabled, sizeof enabled);
+#endif
+}
 
 static uint32_t session_ms(void *context)
 {

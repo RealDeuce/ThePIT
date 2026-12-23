@@ -24,6 +24,7 @@ struct session {
     struct pit417_ega_display *ega_display;
     const struct pit417_live *live;
     struct pit417_pterm pterm_link;
+    struct pit417_pterm_window pterm_window;
     const struct pit417_pterm *pterm;
     bool have_profile, remote, logged_arrival, rival_active;
     uint16_t reserved_pit_minutes;

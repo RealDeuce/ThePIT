@@ -74,7 +74,7 @@ static int wait_for_timed_key_ack(const struct pit417_pterm *link, uint32_t star
     return 1;
 }
 
-static bool wait_for_ack(const struct pit417_pterm *link, int *crossed_key)
+static int read_reply(const struct pit417_pterm *link, int *crossed_key)
 {
     uint32_t start = now(link);
     int byte;
@@ -82,32 +82,89 @@ static bool wait_for_ack(const struct pit417_pterm *link, int *crossed_key)
         if (crossed_key && byte == PIT417_PTERM_PREFIX) {
             int response = wait_for_timed_key_ack(link, start, crossed_key);
             if (response)
-                return response > 0;
+                return response > 0 ? PTERM_ACK : -1;
             continue;
         }
         if (byte != PTERM_ACK && byte != PTERM_NAK)
             continue;
         if (read_before(link, start) == byte)
-            return byte == PTERM_ACK;
+            return byte;
     }
-    return false;
+    return -1;
+}
+
+static bool retire_frame(const struct pit417_pterm *link)
+{
+    struct pit417_pterm_window *window = link->window;
+    unsigned length = window->lengths[window->head];
+    int reply = read_reply(link, NULL);
+    /* A NAK leaves the receiver expecting this record. If another
+     * followed it, PTERM may already have consumed that one in its
+     * place. Only the last frame can be replayed unambiguously. */
+    for (unsigned attempt = 1; reply == PTERM_NAK && window->count == 1
+            && attempt < PTERM_RETRY_LIMIT; ++attempt) {
+        if (!link->write_bytes(link->context, window->last_frame, length))
+            break;
+        reply = read_reply(link, NULL);
+    }
+    if (reply != PTERM_ACK) {
+        window->failed = true;
+        return false;
+    }
+    window->bytes -= length;
+    window->head = (window->head + 1) % PIT417_PTERM_WINDOW_RECORDS;
+    --window->count;
+    return true;
+}
+
+bool pit417_pterm_drain(const struct pit417_pterm *link)
+{
+    struct pit417_pterm_window *window = link->window;
+    if (!window)
+        return true;
+    while (window->count && !window->failed)
+        retire_frame(link);
+    return !window->failed;
 }
 
 static bool send_record(const struct pit417_pterm *link, const char *data, size_t size, int *crossed_key)
 {
     if (size > PIT417_PTERM_MAX_PAYLOAD)
         return false;
-    char frame[PIT417_PTERM_MAX_PAYLOAD + 6];
+    size_t length = size + 6;
+    struct pit417_pterm_window *window = crossed_key ? NULL : link->window;
+    char single[PIT417_PTERM_MAX_PAYLOAD + 6];
+    char *frame = single;
+    if (window) {
+        if (window->failed)
+            return false;
+        while (window->count == PIT417_PTERM_WINDOW_RECORDS
+            || window->bytes + length > PIT417_PTERM_WINDOW_BYTES) {
+            if (!retire_frame(link))
+                return false;
+        }
+        frame = window->last_frame;
+    }
     frame[0] = PTERM_START;
     write_le16(frame + 1, (uint16_t)size);
     if (size)
         memcpy(frame + 3, data, size);
     write_le16(frame + 3 + size, GET_CRC16(size, data));
     frame[5 + size] = PTERM_END;
-    for (unsigned attempt = 0; attempt < PTERM_RETRY_LIMIT; ++attempt) {
-        if (!link->write_bytes(link->context, frame, size + 6))
+    if (window) {
+        if (!link->write_bytes(link->context, frame, length)) {
+            window->failed = true;
             return false;
-        if (wait_for_ack(link, crossed_key))
+        }
+        window->lengths[(window->head + window->count) % PIT417_PTERM_WINDOW_RECORDS] = (uint16_t)length;
+        window->bytes += length;
+        ++window->count;
+        return true;
+    }
+    for (unsigned attempt = 0; attempt < PTERM_RETRY_LIMIT; ++attempt) {
+        if (!link->write_bytes(link->context, frame, length))
+            return false;
+        if (read_reply(link, crossed_key) == PTERM_ACK)
             return true;
     }
     return false;
@@ -153,8 +210,8 @@ bool pit417_pterm_send_string(const struct pit417_pterm *link, const char *data)
 bool pit417_pterm_announce_byte(const struct pit417_pterm *link, uint8_t value)
 {
     const char prefix = PIT417_PTERM_PREFIX;
-    return link->write_bytes(link->context, &prefix, 1)
-        && pit417_pterm_send_byte(link, value);
+    return pit417_pterm_drain(link) && link->write_bytes(link->context, &prefix, 1)
+        && pit417_pterm_send_byte(link, value) && pit417_pterm_drain(link);
 }
 
 int pit417_pterm_timeout_key(const struct pit417_pterm *link, uint8_t value)
@@ -170,13 +227,14 @@ int pit417_pterm_timeout_key(const struct pit417_pterm *link, uint8_t value)
 
 bool pit417_pterm_event(const struct pit417_pterm *link, uint8_t event)
 {
-    return pit417_pterm_announce_byte(link, 0x06) && pit417_pterm_send_byte(link, event);
+    return pit417_pterm_announce_byte(link, 0x06) && pit417_pterm_send_byte(link, event)
+        && pit417_pterm_drain(link);
 }
 
 bool pit417_pterm_receive(const struct pit417_pterm *link, char *data,
     size_t capacity, size_t expected, size_t *received)
 {
-    if (expected > capacity || expected > PIT417_PTERM_MAX_PAYLOAD)
+    if (expected > capacity || expected > PIT417_PTERM_MAX_PAYLOAD || !pit417_pterm_drain(link))
         return false;
 
     unsigned failures = 0;
@@ -213,6 +271,8 @@ bool pit417_pterm_receive(const struct pit417_pterm *link, char *data,
 
 static int read_key(const struct pit417_pterm *link, bool *raw, uint32_t wait_ms)
 {
+    if (!pit417_pterm_drain(link))
+        return -1;
     uint32_t start = now(link);
     for (;;) {
         uint32_t remaining = wait_ms;

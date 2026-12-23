@@ -9,6 +9,17 @@
 #define PIT417_PTERM_PREFIX 0x05
 #define PIT417_PTERM_WAIT_MS 10000
 
+/* DOS PTERM's 1024-byte receive ring needs one empty slot. Allow for
+ * the two-byte reply to the caller's key ahead of the first record. */
+enum { PIT417_PTERM_WINDOW_BYTES = 1024 - 1 - 2, PIT417_PTERM_WINDOW_RECORDS = 32 };
+
+struct pit417_pterm_window {
+    uint16_t lengths[PIT417_PTERM_WINDOW_RECORDS];
+    char last_frame[PIT417_PTERM_MAX_PAYLOAD + 6];
+    unsigned head, count, bytes;
+    bool failed;
+};
+
 struct pit417_pterm {
     void *context;
     uint32_t (*milliseconds)(void *context);
@@ -18,9 +29,12 @@ struct pit417_pterm {
     /* Return a local key, zero, or -1 to stop. A dialog can clear raw input. */
     int (*poll_local_key)(void *context, bool *raw);
     void (*key_activity)(void *context);
+    struct pit417_pterm_window *window;
 };
 
 extern const struct pit417_pterm pit417_pterm_opendoors;
+bool pit417_pterm_reliable_stream(void);
+void pit417_pterm_tcp_nodelay(void);
 
 enum pit417_pterm_activation {
     PIT417_PTERM_FAILED,
@@ -29,6 +43,8 @@ enum pit417_pterm_activation {
     PIT417_PTERM_ACTIVE
 };
 
+/* Windowed sends write immediately. Drain before changing direction. */
+bool pit417_pterm_drain(const struct pit417_pterm *);
 bool pit417_pterm_send(const struct pit417_pterm *, const char *, size_t);
 bool pit417_pterm_send_byte(const struct pit417_pterm *, uint8_t);
 bool pit417_pterm_send_word(const struct pit417_pterm *, uint16_t);

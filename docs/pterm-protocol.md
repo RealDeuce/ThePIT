@@ -14,6 +14,14 @@ The [call-site index](pterm-call-sites.tsv) lists every direct typed frame call 
 | Wrong size, checksum or trailer | The original wrong-size branch drains to `04`, sends `15 15` and charges two failures. A bad checksum or trailer costs one. Three failures exhaust the receive budget. The sender retries a rejected or timed-out frame up to three transmissions. A raw key announcement precedes the first transmission only. | PTERM `2b83a`, `2b044`, `2b3e7`. The v4.18 transport tests also exercise malformed frames and crossed keys. |
 | Waiting for a key ACK | An announced host event can cross a locally sent key. Process the announcement once and resume the active prompt or exit as its selector directs. An unannounced next-turn frame is also possible during the v4.18 unarmed Fire direction wait. | SyncTERM `pit_key`, `read_input`. See the duel branches below. |
 
+### Send window on reliable streams
+
+On TCP connections, SyncTERM sends the three activation records (request, advisory word and string) before waiting for their ACKs. It still waits for both status records before sending the version. Gameplay keys remain synchronous because an announced event can interrupt a key exchange.
+
+After activation, PIT sends successive records on OpenDoors stream sockets, including raw TCP and Telnet, without waiting for every reply. It also requests `TCP_NODELAY` independently. Each frame retains its own length, checksum and ACK pair. The door waits for the oldest ACK when the next frame would exceed 32 outstanding records or 1,021 framed bytes. DOS PTERM 4.17's UART receive ring wraps at 1,024 bytes (interrupt at `05703`, reader at `05e8b`). One slot distinguishes full from empty and two bytes allow for the ACK of a caller key.
+
+PIT collects all outstanding replies before reading a key, announcing an event or returning to ANSI. A NAK for the last outstanding record permits up to two retransmissions. An earlier NAK ends the exchange because PTERM can accept a later record in the rejected record's place. A timeout also ends a windowed exchange. Serial, stdio and unrecognized transports retain the original stop-and-wait and retry behavior.
+
 ## Input, events and multiplayer
 
 Here `05 / 06 / selector` means a raw ENQ followed by two separately acknowledged one-byte frames. In contrast, `05 / 0f` delivers the single key 0f. The selector and key have different consumers.

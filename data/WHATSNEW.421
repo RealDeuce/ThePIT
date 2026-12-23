@@ -60,9 +60,16 @@ CHANGES MADE
                 Windows DOOR32.DLL driver still uses the old output
                 routine. The new timeout applies to DOOR32.SYS sockets.
 
-                The PIT Terminal protocol is unchanged. On Synchronet,
-                keep Untranslated I/O enabled and leave Translate
-                Character Set at No.
+                Logon, shop lists and Arena battles are faster on
+                connections with long delays. On stream sockets,
+                including TCP and Telnet, PIT can send several records
+                before waiting for replies. Arena turn limits are
+                unchanged. Serial and /STDIO calls still wait for a
+                reply after each record.
+
+                DOS PIT Terminal 4.17 and SyncTERM both work without
+                an upgrade. On Synchronet, keep Untranslated I/O
+                enabled and leave Translate Character Set at No.
 
         2) DOOR32.SYS TELNET CONNECTIONS
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

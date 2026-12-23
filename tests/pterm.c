@@ -89,6 +89,58 @@ static bool send_retry(void)
         && stream.size == 3 * (sizeof reply_y - 1);
 }
 
+static bool send_window(void)
+{
+    struct stream stream = {0};
+    struct pit417_pterm link = connection(&stream);
+    struct pit417_pterm_window window = {0};
+    link.window = &window;
+    char replies[2 * (PIT417_PTERM_WINDOW_RECORDS + 1) + 1];
+    memset(replies, 6, sizeof replies);
+    replies[sizeof replies - 1] = 'x';
+    reset_stream(&stream, replies, sizeof replies);
+    for (unsigned i = 0; i < PIT417_PTERM_WINDOW_RECORDS; ++i) {
+        if (!pit417_pterm_send_byte(&link, i) || stream.remaining != sizeof replies)
+            return false;
+    }
+    /* Advance one slot, then drain the rest before reading raw input. */
+    if (!pit417_pterm_send_byte(&link, 42) || stream.remaining != sizeof replies - 2
+        || pit417_pterm_key(&link, true) != 'x' || stream.remaining || window.count || window.bytes)
+        return false;
+
+    char payload[PIT417_PTERM_MAX_PAYLOAD] = {0};
+    reset_stream(&stream, replies, 6);
+    return pit417_pterm_send(&link, payload, sizeof payload)
+        && pit417_pterm_send(&link, payload, PIT417_PTERM_WINDOW_BYTES - sizeof payload - 12)
+        && stream.remaining == 6 && stream.size == PIT417_PTERM_WINDOW_BYTES
+        && pit417_pterm_send_byte(&link, 1) && stream.remaining == 4
+        && pit417_pterm_drain(&link) && !stream.remaining;
+}
+
+static bool window_replies(void)
+{
+    struct stream stream = {INPUT_BYTES("\x06\x06\x15\x15\x06\x06")};
+    struct pit417_pterm link = connection(&stream);
+    struct pit417_pterm_window window = {0};
+    link.window = &window;
+    if (!pit417_pterm_send_byte(&link, 5) || !pit417_pterm_send_byte(&link, 'Y')
+        || !pit417_pterm_drain(&link) || stream.remaining || stream.size != 21
+        || memcmp(stream.output, request, 7) || memcmp(stream.output + 7, reply_y, 7)
+        || memcmp(stream.output + 14, reply_y, 7))
+        return false;
+
+    reset_stream(&stream, "\x15\x15\x06\x06", 4);
+    if (!pit417_pterm_send_byte(&link, 5) || !pit417_pterm_send_byte(&link, 'Y')
+        || pit417_pterm_drain(&link) || pit417_pterm_send_byte(&link, 5)
+        || stream.remaining != 2 || stream.size != 14)
+        return false;
+
+    memset(&window, 0, sizeof window);
+    reset_stream(&stream, NULL, 0);
+    return pit417_pterm_send_byte(&link, 'Y') && !pit417_pterm_drain(&link)
+        && stream.clock == PIT417_PTERM_WAIT_MS && output_is(&stream, reply_y, sizeof reply_y - 1);
+}
+
 static bool simultaneous_timed_key(void)
 {
     static const char key[] = "\x05\x18\x01\x00" "a\x6e\x1e\x04";
@@ -260,6 +312,10 @@ static bool activate(void)
 
 int main(void)
 {
+    if (!send_window() || !window_replies()) {
+        fputs("PTERM send window failed\n", stderr);
+        return 1;
+    }
     if (!send_retry()) {
         fputs("PTERM send retry failed\n", stderr);
         return 1;

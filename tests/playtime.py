@@ -51,13 +51,20 @@ def check_missing_drop(directory, name):
 
 
 @contextmanager
-def call(directory, seconds, name):
+def call(directory, seconds, name, tcp=False):
     select_drop(directory, name)
     deadline = ""
     if seconds:
         end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
         deadline = end.strftime("%Y-%m-%dT%H:%M:%SZ")
-    peer, door = socket.socketpair()
+    if tcp:
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            peer = socket.create_connection(listener.getsockname())
+            door, _ = listener.accept()
+    else:
+        peer, door = socket.socketpair()
     with peer, door:
         # Only the selected format has a usable socket. Leave the others
         # present, including the environment variable OpenDoors checks first.
@@ -99,17 +106,42 @@ def check_pterm(directory):
                             "18 02 00 50 00 f0 b2 04")
     version = bytes.fromhex("18 02 00 9f 01 01 63 04")
     flag = bytes.fromhex("18 02 00 00 00 f0 e2 04")
+    handshake = ack * 3 + yes * 2 + ack + yes
+    for name in ("BBSDEV.DRP", "door32.sys"):
+        with call(directory, 0, name, tcp=True) as (peer, game):
+            expect(peer, b"\x1b[1;1H\x1b[1;1H")
+            peer.sendall(request + ack * 2 + version + ack)
+            # Both raw TCP and Telnet must start the 27-byte header
+            # without waiting for an ACK of the single-node flag.
+            expected = handshake + flag + b"\x18\x1b\x00"
+            with peer.makefile("rb") as stream:
+                if stream.read(len(expected)) != expected:
+                    raise AssertionError(f"Missing windowed PTERM startup over {name}")
+                peer.sendall(b"\x15\x15")
+                if game.wait(timeout=5) != 1:
+                    raise AssertionError("Expected PIT to stop on a mid-window NAK")
+
+    # Local streams have no TCP_NODELAY. Withhold every ACK through the
+    # ten startup and three new-player equipment records, then reject armor.
     with call(directory, 0, "BBSDEV.DRP") as (peer, game):
         expect(peer, b"\x1b[1;1H\x1b[1;1H")
         peer.sendall(request + ack * 2 + version + ack)
         with peer.makefile("rb") as stream:
-            handshake = ack * 3 + yes * 2 + ack + yes
-            for expected in (handshake + flag, flag, flag):
-                received = stream.read(len(expected))
-                if received != expected:
-                    raise AssertionError(f"Unexpected PTERM output {received.hex()}")
-                # Reject the record to check retransmission and end the session.
+            if stream.read(len(handshake)) != handshake:
+                raise AssertionError("Unexpected PTERM handshake")
+            for _ in range(13):
+                header = stream.read(3)
+                if len(header) != 3 or header[0] != 0x18:
+                    raise AssertionError(f"Missing startup record {header.hex()}")
+                record = header + stream.read(int.from_bytes(header[1:], "little") + 3)
+            if len(record) != 32 + 6:
+                raise AssertionError("Missing armor record")
+            peer.sendall(ack * 12)
+            for _ in range(2):
                 peer.sendall(b"\x15\x15")
+                if stream.read(len(record)) != record:
+                    raise AssertionError("Expected the same armor record on retry")
+            peer.sendall(b"\x15\x15")
             if game.wait(timeout=5) != 1:
                 raise AssertionError("Expected PIT to stop after three rejections")
 
