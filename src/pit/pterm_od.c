@@ -6,8 +6,6 @@
 #include "OpenDoor.h"
 #ifdef ODPLAT_NIX
 #include <sys/socket.h>
-#include <netinet/in.h>
-#include <netinet/tcp.h>
 #endif
 
 bool pit417_pterm_reliable_stream(void)
@@ -26,16 +24,6 @@ bool pit417_pterm_reliable_stream(void)
         && type == SOCK_STREAM;
 #else
     return false;
-#endif
-}
-
-void pit417_pterm_tcp_nodelay(void)
-{
-#if defined(ODPLAT_NIX) || defined(ODPLAT_WIN32)
-    /* OpenDoors restores the inherited setting when it closes. */
-    const int enabled = 1;
-    (void)setsockopt(od_control.od_open_handle, IPPROTO_TCP, TCP_NODELAY,
-        (const char *)&enabled, sizeof enabled);
 #endif
 }
 

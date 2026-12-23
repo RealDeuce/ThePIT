@@ -18,7 +18,9 @@ The [call-site index](pterm-call-sites.tsv) lists every direct typed frame call 
 
 On TCP connections, SyncTERM sends the three activation records (request, advisory word and string) before waiting for their ACKs. It still waits for both status records before sending the version. Gameplay keys remain synchronous because an announced event can interrupt a key exchange.
 
-After activation, PIT sends successive records on OpenDoors stream sockets, including raw TCP and Telnet, without waiting for every reply. It also requests `TCP_NODELAY` independently. Each frame retains its own length, checksum and ACK pair. The door waits for the oldest ACK when the next frame would exceed 32 outstanding records or 1,021 framed bytes. DOS PTERM 4.17's UART receive ring wraps at 1,024 bytes (interrupt at `05703`, reader at `05e8b`). One slot distinguishes full from empty and two bytes allow for the ACK of a caller key.
+OpenDoors enables `TCP_NODELAY` on TCP sockets for the entire session, including the ANSI invitation and PTERM activation. It batches ANSI drawing operations and flushes prompts before waiting for input. Binary PTERM records go directly through `od_send()`.
+
+After activation, PIT sends successive records on OpenDoors stream sockets, including raw TCP and Telnet, without waiting for every reply. The window depends only on the socket type, even if `TCP_NODELAY` is unavailable. Each frame retains its own length, checksum and ACK pair. The door waits for the oldest ACK when the next frame would exceed 32 outstanding records or 1,021 framed bytes. DOS PTERM 4.17's UART receive ring wraps at 1,024 bytes (interrupt at `05703`, reader at `05e8b`). One slot distinguishes full from empty and two bytes allow for the ACK of a caller key.
 
 PIT collects all outstanding replies before reading a key, announcing an event or returning to ANSI. A NAK for the last outstanding record permits up to two retransmissions. An earlier NAK ends the exchange because PTERM can accept a later record in the rejected record's place. A timeout also ends a windowed exchange. Serial, stdio and unrecognized transports retain the original stop-and-wait and retry behavior.
 

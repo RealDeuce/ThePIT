@@ -86,9 +86,18 @@ CHANGES MADE
                 reported BINARY setting for each direction. Play can
                 start without waiting for a reply.
 
-                On Windows, OpenDoors also sets the inherited socket
-                to nonblocking mode so the send timeout works even
-                when the send buffer fills. The socket stays in that
-                mode when PIT returns control to the BBS.
+        3) SOCKET OUTPUT
+           ~~~~~~~~~~~~~
+                OpenDoors now disables Nagle's algorithm for the
+                entire TCP call, including ANSI screens and PIT
+                Terminal startup. It groups cursor movements, color
+                changes and text from each drawing operation and
+                sends prompts before waiting for a reply.
+
+                On Windows and Unix, OpenDoors leaves raw and Telnet
+                sockets in nonblocking mode. If your BBS needs
+                blocking I/O, it must restore that mode when PIT
+                returns. OpenDoors restores the original TCP_NODELAY
+                setting on normal exit.
 
 

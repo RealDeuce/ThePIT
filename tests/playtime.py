@@ -51,20 +51,13 @@ def check_missing_drop(directory, name):
 
 
 @contextmanager
-def call(directory, seconds, name, tcp=False):
+def call(directory, seconds, name, sockets=None):
     select_drop(directory, name)
     deadline = ""
     if seconds:
         end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
         deadline = end.strftime("%Y-%m-%dT%H:%M:%SZ")
-    if tcp:
-        with socket.socket() as listener:
-            listener.bind(("127.0.0.1", 0))
-            listener.listen(1)
-            peer = socket.create_connection(listener.getsockname())
-            door, _ = listener.accept()
-    else:
-        peer, door = socket.socketpair()
+    peer, door = socket.socketpair() if sockets is None else sockets
     with peer, door:
         # Only the selected format has a usable socket. Leave the others
         # present, including the environment variable OpenDoors checks first.
@@ -108,8 +101,17 @@ def check_pterm(directory):
     flag = bytes.fromhex("18 02 00 00 00 f0 e2 04")
     handshake = ack * 3 + yes * 2 + ack + yes
     for name in ("BBSDEV.DRP", "door32.sys"):
-        with call(directory, 0, name, tcp=True) as (peer, game):
+        with socket.socket() as listener:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(1)
+            caller = socket.create_connection(listener.getsockname())
+            door, _ = listener.accept()
+        # Keep the BBS copy open to check its settings across the handoff.
+        door.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 0)
+        with door, call(directory, 0, name, sockets=(caller, door.dup())) as (peer, game):
             expect(peer, b"\x1b[1;1H\x1b[1;1H")
+            if not door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
+                raise AssertionError(f"Nagle still enabled at the {name} ANSI prompt")
             peer.sendall(request + ack * 2 + version + ack)
             # Both raw TCP and Telnet must start the 27-byte header
             # without waiting for an ACK of the single-node flag.
@@ -120,6 +122,8 @@ def check_pterm(directory):
                 peer.sendall(b"\x15\x15")
                 if game.wait(timeout=5) != 1:
                     raise AssertionError("Expected PIT to stop on a mid-window NAK")
+            if door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
+                raise AssertionError(f"TCP_NODELAY not restored on return to {name}")
 
     # Local streams have no TCP_NODELAY. Withhold every ACK through the
     # ten startup and three new-player equipment records, then reject armor.

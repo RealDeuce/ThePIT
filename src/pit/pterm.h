@@ -34,7 +34,6 @@ struct pit417_pterm {
 
 extern const struct pit417_pterm pit417_pterm_opendoors;
 bool pit417_pterm_reliable_stream(void);
-void pit417_pterm_tcp_nodelay(void);
 
 enum pit417_pterm_activation {
     PIT417_PTERM_FAILED,

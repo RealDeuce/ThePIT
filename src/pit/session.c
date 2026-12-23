@@ -3705,10 +3705,8 @@ static void enable_pterm(struct session *session)
     session->pterm_link.context = session;
     session->pterm_link.poll_local_key = poll_pterm_local_key;
     session->pterm_link.key_activity = record_pterm_activity;
-    if (pit417_pterm_reliable_stream()) {
+    if (pit417_pterm_reliable_stream())
         session->pterm_link.window = &session->pterm_window;
-        pit417_pterm_tcp_nodelay();
-    }
     session->pterm = &session->pterm_link;
     session->pterm_last_key = pit417_ansi_session_milliseconds();
     /* Keep OpenDoors' clock deduction and carrier handling. Send timeout

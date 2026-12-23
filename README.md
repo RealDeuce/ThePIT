@@ -54,10 +54,10 @@ and named Stephen Hurd as the contact for the game.
 ## OpenDoors dependency
 
 CMake uses Git and FetchContent to fetch and build the pinned OpenDoors
-revision with the same toolchain as PIT. Keep a separate build directory
-for each target. To configure offline, add
+6.4.0 revision with the same toolchain as PIT. Keep a separate build
+directory for each target. To configure offline, add
 `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors` and point it at a
-checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/3c96dd8e4596988128933d955e7abf6d683f7616).
+checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/d68c67177ce373725c4327507be25a506d7bf8e4).
 The release source ZIP includes that source tree in `opendoors/`.
 
 ## FreeBSD and Linux
