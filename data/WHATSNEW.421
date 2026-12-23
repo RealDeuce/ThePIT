@@ -86,6 +86,13 @@ CHANGES MADE
                 reported BINARY setting for each direction. Play can
                 start without waiting for a reply.
 
+                To match the BBS settings before a STATUS reply,
+                set OPENDOORS_TELNET_BINARY in the door's environment.
+                TX means binary output to the caller, RX means binary
+                input from the caller, and BOTH enables both directions.
+                NONE is the default. If the terminal never replies, PIT
+                uses this setting for the entire call.
+
 
 
 
