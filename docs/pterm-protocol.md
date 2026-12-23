@@ -1,6 +1,6 @@
 # PIT graphics protocol receive branches
 
-PTERM and the door both keep game state. The same one-byte frame can carry a menu key, an event selector, an arena turn, or an empty item name. The caller determines which interpretation is valid. The graphics protocol uses wire version **415**, in releases 4.17 through 4.20. The door also sends its release number during registration (420 for 4.20).
+PTERM and the door both keep game state. The same one-byte frame can carry a menu key, an event selector, an arena turn, or an empty item name. The caller determines which interpretation is valid. Wire version **415** is the compatibility baseline. Version **421** adds Latin letters from CP437 to text input. The door sends its game release number separately during registration, after any new-player fields. Use the negotiated wire version to select input behavior.
 
 The [call-site index](pterm-call-sites.tsv) lists every direct typed frame call in the DOS 4.17 PTERM and PIT load images. Each row gives the instruction offset, enclosing routine offset, direction, diagnostic label, type, payload size, number of wire-traced calls and an example capture with the offset in that direction's byte stream. Addresses are hexadecimal offsets from the unpacked program image after the PSP. Diagnostic labels exist only in the executable. For example, PTERM uses `#MEM_10` for movement, a magic descriptor and a random effect at different sites. ASCIIZ includes the terminating zero. N in an arena block size is the actor count.
 
@@ -9,10 +9,47 @@ The [call-site index](pterm-call-sites.tsv) lists every direct typed frame call 
 | Wait | How to consume it | Reference |
 | --- | --- | --- |
 | Graphics invitation | The caller can stay in ANSI with Space. PTERM requests graphics with raw `05`, framed `05`, word 1 and string `P`. PIT checks the request byte and consumes the two advisory fields. | PTERM `2b1e2`, PIT `36dbc`. See [v4.18 transport](../src/pit/pterm.c) and [session](../src/pit/session.c). |
-| Initial and version replies | Receive the first status. Uppercase N opens the failure screen. Otherwise read and discard the second status, send word 415, then read a final status. Again only uppercase N rejects. On rejection, wait for a framed dismissal key and its ACK before handing pending text back to ANSI. The registration release number arrives separately. | PTERM `2b257`, `2b267`, `270f8`. SyncTERM `pit_activate` and login. |
+| Initial and version replies | Read the first status, then check the second for `X` before offering a version. See [protocol version negotiation](#protocol-version-negotiation). | DOS 4.17 PTERM `2b257`, `2b267`, `270f8` and [door activation](../src/pit/pterm.c). |
 | Expected data frame | Scan for `18`, read the little-endian length, payload, two checksum bytes and `04`. Bytes inside the payload can have any value. ACK a validated frame with `06 06`. A typed read supplies an expected size. Strings use a variable-size read. | PTERM `2b79a`, PIT `376d1`. SyncTERM `pit_receive_record`. |
 | Wrong size, checksum or trailer | The original wrong-size branch drains to `04`, sends `15 15` and charges two failures. A bad checksum or trailer costs one. Three failures exhaust the receive budget. The sender retries a rejected or timed-out frame up to three transmissions. A raw key announcement precedes the first transmission only. | PTERM `2b83a`, `2b044`, `2b3e7`. The v4.18 transport tests also exercise malformed frames and crossed keys. |
 | Waiting for a key ACK | An announced host event can cross a locally sent key. Process the announcement once and resume the active prompt or exit as its selector directs. An unannounced next-turn frame is also possible during the v4.18 unarmed Fire direction wait. | SyncTERM `pit_key`, `read_input`. See the duel branches below. |
+
+### Protocol version negotiation
+
+The invitation and the three opening records are unchanged. After receiving them, PIT sends two separately framed one-byte statuses. All statuses below are uppercase ASCII. Each status and version word uses the normal frame checksum and requires its own transport ACK. ACK the first status before waiting for the second. ACK the second before offering a version. Wait for and ACK each response before sending another offer.
+
+1. The first status is `Y` to continue. An uppercase `N` here ends activation immediately. Skip the second status and version exchange and follow the dismissal sequence below.
+2. Only `X` (hex `58`) in the **second** status enables negotiation. Any other byte, including the legacy `Y`, selects the legacy exchange. In that case the client offers **415** once. Legacy clients ignore this status and offer 415 even when the door sends `X`.
+3. After `X`, a negotiating client offers its highest supported wire version as an unsigned little-endian 16-bit word. The door answers `Y` for a supported version and `N` otherwise. On `Y`, both sides use that version for the entire session, beginning with startup and new-player signup.
+4. On `N` above 415, the client offers its next lower supported version, skipping gaps. Offers must strictly decrease and include 415 as the last fallback. A repeated or increasing offer is a protocol error and PIT stops the exchange. There is no offer below 415. An `N` at the baseline ends activation. PIT also rejects a below-baseline offer with the same dismissal sequence.
+
+When activation ends in rejection, ACK the `N`, show the failure screen and send the dismissal key with raw `05` followed by its one-byte frame. After the door's ACK, return to ANSI and preserve any bytes following the ACK for the BBS. A transport NAK (`15 15`) only requests a repeat of the same frame. It never selects a lower version.
+
+This door accepts exactly **421** and **415**. The following examples show frame payloads after the opening records, omitting transport ACKs. The offer column shows the two payload bytes in hex. The result column shows the decimal protocol version.
+
+| Exchange | First two statuses | Client offer and door response | Result |
+| --- | --- | --- | --- |
+| Legacy door | `Y`, `Y` | `9f 01` → `Y` | 415 |
+| Legacy terminal | `Y`, `X` | `9f 01` → `Y` | 415 |
+| Both support 421 | `Y`, `X` | `a5 01` → `Y` | 421 |
+| Future client offering 422, 421, 415 | `Y`, `X` | `a6 01` → `N`, `a5 01` → `Y` | 421 |
+| Client offering only 422 and 415 | `Y`, `X` | `a6 01` → `N`, `9f 01` → `Y` | 415 |
+
+DOS PTERM 4.15, 4.16 and 4.17 all read and discard the second status and send 415. Their first and final status checks reject only uppercase `N`. The 4.17 door loads literal `Y` bytes at `36e2b` and `36e3b`.
+
+### Text entry in 421
+
+The only difference after negotiation is which characters a player or operator can enter in text fields and chat. Both versions accept printable ASCII (`20`–`7e` hex). Starting at signup, 421 also accepts these 34 CP437 letters in raw and framed text input.
+
+| CP437 bytes (hex) | Additional letters |
+| --- | --- |
+| `80–9a` | ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ |
+| `a0–a5` | áíóúñÑ |
+| `e1` | ß |
+
+Use the same list for aliases, attack and loss phrases, taunts, pages, multiplayer messages and operator chat. Send one CP437 byte per character even on a UTF-8 BBS connection. For example, `Café` is `43 61 66 82`. Skip unsupported characters on both ends so the local echo and the door agree. This excludes DEL, Greek letters, drawing characters and other extended bytes outside the table. Existing strings and binary records retain their original bytes.
+
+Numeric fields still accept only ASCII digits. Field widths and backspace count single bytes. Control keys, menu commands, framing, record layouts, checksums and ACKs retain their 415 meanings.
 
 ### Send window on reliable streams
 
@@ -72,6 +109,8 @@ A partially stale category on an old door remains ambiguous. If it sends fewer n
 | Tavern and casino | Tavern outcomes select fields for the particular encounter. Casino rules select the card arrays, dice or reel records. For example, blackjack sends the two five-card arrays at deal time and resolves the remainder of the hand locally. [Tavern](../src/pit/tavern.c) and [gambling](../src/pit/gambling.c) |
 
 ## Verification and limits
+
+The DOS 4.15, 4.16 and 4.17 terminals all completed Fast Login and returned to the BBS using 415 after receiving `Y`, `X` from the updated door. The [transport tests](../tests/pterm.c) cover version fallback, transport retries and input filtering. The [socket tests](../tests/playtime.py) exercise both accepted versions and a rejected offer followed by 415.
 
 The reference images were DOS 4.17 PTERM.EXE (SHA-256 `223c490159ad04e3949be8ab44e0d3b1c26b07df4d0f51f725e81c1fc3970c63`) and PIT.EXE (`b32b335db46acde8a1b2f9934b2f2c8a4102d874b1edee8bfacc4e5ed6aaca43`). The reference corpus tools `audit_call_references.py` and `check_call_coverage.py` matched the disassembly to independently checksummed directional frames. The index covers 309 client sites and 336 door sites. Of the 301 client receive sites, 295 have a wire observation. The remaining six reads and two sends occur in helpers with no identified direct caller. The paired logs exercise all 336 original door sites. These are site counts. A single site can serve multiple game branches.
 

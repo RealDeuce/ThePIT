@@ -67,9 +67,12 @@ CHANGES MADE
                 unchanged. Serial and /STDIO calls still wait for a
                 reply after each record.
 
-                DOS PIT Terminal 4.17 and SyncTERM both work without
-                an upgrade. On Synchronet, keep Untranslated I/O
-                enabled and leave Translate Character Set at No.
+                PIT now negotiates the protocol version before
+                signup. Terminals that support protocol 421 can send
+                accented Latin letters, AE ligatures and sharp S in
+                text and chat. Older terminals continue to use 415
+                without an upgrade. On Synchronet, keep Untranslated
+                I/O enabled and leave Translate Character Set at No.
 
         2) DOOR32.SYS TELNET CONNECTIONS
            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -105,8 +108,7 @@ CHANGES MADE
                 PIT uses the locale for /STDIO and local terminal play.
 
                 PIT stores text in CP437 as before. On UTF-8 terminals,
-                characters outside CP437 are skipped. PIT Terminal
-                continues to use the original binary protocol.
+                characters outside CP437 are skipped.
 
         4) SOCKET OUTPUT
            ~~~~~~~~~~~~~

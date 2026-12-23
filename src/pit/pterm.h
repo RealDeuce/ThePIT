@@ -30,6 +30,7 @@ struct pit417_pterm {
     int (*poll_local_key)(void *context, bool *raw);
     void (*key_activity)(void *context);
     struct pit417_pterm_window *window;
+    uint16_t version; /* Negotiated wire version, zero until accepted. */
 };
 
 extern const struct pit417_pterm pit417_pterm_opendoors;
@@ -61,10 +62,11 @@ bool pit417_pterm_receive(const struct pit417_pterm *, char *, size_t capacity,
 int pit417_pterm_key(const struct pit417_pterm *, bool raw);
 /* A timed key wait returns zero if no complete key was started. */
 int pit417_pterm_poll_key(const struct pit417_pterm *, uint32_t wait_ms);
+bool pit417_pterm_text_key(const struct pit417_pterm *, int key);
 bool pit417_pterm_edit_line(const struct pit417_pterm *, char *, size_t capacity, bool digits);
 bool pit417_pterm_edit_line_echo(const struct pit417_pterm *, char *, size_t capacity, bool digits,
     void (*echo)(void *, const char *, size_t), void *context);
 /* The opening prompt has already consumed the raw activation byte. */
-enum pit417_pterm_activation pit417_pterm_activate(const struct pit417_pterm *);
+enum pit417_pterm_activation pit417_pterm_activate(struct pit417_pterm *);
 
 #endif

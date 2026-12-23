@@ -692,8 +692,11 @@ bool pit417_pterm_edit_field(struct session *session, char *text, size_t capacit
     field.column = column;
     field.width = width;
     field.attribute = attribute;
-    return pit417_pterm_edit_line_echo(session->pterm, text, capacity, digits,
+    session->pterm_text_input = !digits;
+    bool accepted = pit417_pterm_edit_line_echo(session->pterm, text, capacity, digits,
         field.screen->operator_view ? echo_operator_field : NULL, &field);
+    session->pterm_text_input = false;
+    return accepted;
 }
 
 static void clear_startup_screen(struct pit417_text *screen)
@@ -3254,7 +3257,7 @@ static unsigned pterm_operator_event(const struct session *session, uint16_t sca
     return 0;
 }
 
-static unsigned pterm_local_character(uint16_t scan)
+static unsigned pterm_local_character(const struct pit417_pterm *link, uint16_t scan)
 {
     if (!(scan & 0xff)) {
         switch (scan >> 8) {
@@ -3270,7 +3273,7 @@ static unsigned pterm_local_character(uint16_t scan)
         }
     }
     unsigned key = scan & 0xff;
-    return (key >= ' ' && key <= '~') || key == '\b' || key == '\r' || key == 27 ? key : 0;
+    return pit417_pterm_text_key(link, key) || key == '\b' || key == '\r' || key == 27 ? key : 0;
 }
 
 struct pterm_chat_cursor {
@@ -3278,7 +3281,7 @@ struct pterm_chat_cursor {
 };
 
 static void show_operator_chat_key(struct pit417_text *dialog, struct pterm_chat_cursor *cursor,
-    bool local, int key)
+    const struct pit417_pterm *link, bool local, int key)
 {
     enum { CHAT_ROWS = 6 };
     unsigned width = dialog->local_only ? 70 : PIT417_COLUMNS;
@@ -3298,7 +3301,7 @@ static void show_operator_chat_key(struct pit417_text *dialog, struct pterm_chat
         if (cursor->column)
             --cursor->column;
         line[cursor->column] = space;
-    } else if (key >= ' ' && key <= '~') {
+    } else if (pit417_pterm_text_key(link, key)) {
         line[cursor->column].attribute = attr;
         line[cursor->column++].character = (uint8_t)key;
         if (cursor->column == width) {
@@ -3472,7 +3475,7 @@ static bool show_pterm_dialog(struct session *session, unsigned event, bool raw)
             key = pit417_pterm_key(link, true);
             if (dialog && key >= 0 && key != PTERM_CLOSE_CHAT) {
                 bool local = session->pterm_chat_local_key;
-                show_operator_chat_key(dialog, &cursors[local ? 0 : 1], local, key);
+                show_operator_chat_key(dialog, &cursors[local ? 0 : 1], link, local, key);
                 if (chat_text && session->ega)
                     draw_ega_operator_chat(session, dialog, local);
             }
@@ -3542,7 +3545,7 @@ static void show_ansi_operator_dialog(struct session *session, unsigned event)
         if (key.EventType != EVENT_CHARACTER)
             continue;
         bool local = !key.bFromRemote;
-        show_operator_chat_key(&popup->text, &cursors[local ? 0 : 1], local, key.chKeyPress);
+        show_operator_chat_key(&popup->text, &cursors[local ? 0 : 1], NULL, local, key.chKeyPress);
     }
     od_clear_keybuffer();
     if (!timeout_disabled)
@@ -3582,13 +3585,18 @@ static int service_pterm_operator(struct session *session, bool *raw)
         unsigned scan = next_operator_key(session);
         unsigned event = pterm_operator_event(session, scan);
         if (!event) {
-            char key = (char)pterm_local_character(scan);
+            uint8_t key = (uint8_t)pterm_local_character(session->pterm, scan);
+            /* Only mirror extended letters into text fields and chat. */
+            bool text = session->pterm_dialog ? session->pterm_dialog == PTERM_SYSOP_CHAT
+                : session->pterm_text_input;
+            if (key >= 0x80 && !text)
+                continue;
             /* Mirroring the raw dismissal submits the caller's open editor. */
             if (*raw && session->pterm_dialog && session->pterm_dialog != PTERM_SYSOP_CHAT)
                 return key;
             session->pterm_chat_local_key = session->pterm_dialog == PTERM_SYSOP_CHAT;
-            bool sent = *raw ? session->pterm->write_bytes(session, &key, 1)
-                : pit417_pterm_announce_byte(session->pterm, (uint8_t)key);
+            bool sent = *raw ? session->pterm->write_bytes(session, (const char *)&key, 1)
+                : pit417_pterm_announce_byte(session->pterm, key);
             return sent ? key : -1;
         }
         if (event == PTERM_SYSOP_DROP) {
@@ -3630,7 +3638,7 @@ static void record_pterm_activity(void *context)
 static void queue_pterm_operator_key(struct session *session, uint16_t scan)
 {
     if (pterm_operator_event(session, scan)
-            || (!(od_control.od_disable & DIS_LOCAL_INPUT) && pterm_local_character(scan)))
+            || (!(od_control.od_disable & DIS_LOCAL_INPUT) && pterm_local_character(session->pterm, scan)))
         queue_operator_key(session, scan);
 }
 
@@ -3696,8 +3704,6 @@ static void ODCALLBACK pterm_operator_key(INT16 key)
 
 static void enable_pterm(struct session *session)
 {
-    session->pterm_link = pit417_pterm_opendoors;
-    session->pterm_link.context = session;
     session->pterm_link.poll_local_key = poll_pterm_local_key;
     session->pterm_link.key_activity = record_pterm_activity;
     if (pit417_pterm_reliable_stream())
@@ -3859,7 +3865,9 @@ static enum pit417_pterm_activation read_opening(struct session *session, bool t
         session->pterm_handoff = true;
         session->screen.local_only = true;
         show_connection_status(&session->screen, 4);
-        enum pit417_pterm_activation activation = pit417_pterm_activate(&pit417_pterm_opendoors);
+        session->pterm_link = pit417_pterm_opendoors;
+        session->pterm_link.context = session;
+        enum pit417_pterm_activation activation = pit417_pterm_activate(&session->pterm_link);
         if (activation == PIT417_PTERM_ACTIVE) {
             show_connection_status(&session->screen, 5);
             enable_pterm(session);
@@ -3869,7 +3877,7 @@ static enum pit417_pterm_activation read_opening(struct session *session, bool t
         } else {
             show_connection_status(&session->screen, 6);
             if (activation == PIT417_PTERM_REJECTED
-                && pit417_pterm_key(&pit417_pterm_opendoors, false) < 0)
+                && pit417_pterm_key(&session->pterm_link, false) < 0)
                 return PIT417_PTERM_FAILED;
         }
         return activation;

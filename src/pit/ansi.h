@@ -43,7 +43,7 @@ struct session {
     int pterm_dialog_minutes;
     uint8_t pterm_dialog, pterm_end_event;
     uint8_t departure_event;
-    bool pterm_chat_local_key;
+    bool pterm_chat_local_key, pterm_text_input;
     uint8_t pterm_weapon_catalogs;
     bool pterm_tavern_catalog, pterm_assassin_catalog;
 };

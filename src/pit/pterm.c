@@ -11,7 +11,8 @@ enum {
     PTERM_ACK = 0x06,
     PTERM_NAK = 0x15,
     PTERM_RETRY_LIMIT = 3,
-    PTERM_VERSION = 415
+    PTERM_BASE_VERSION = 415,
+    PTERM_LATIN_VERSION = 421
 };
 
 static uint32_t now(const struct pit417_pterm *link)
@@ -329,6 +330,17 @@ int pit417_pterm_poll_key(const struct pit417_pterm *link, uint32_t wait_ms)
     return read_key(link, &raw, wait_ms);
 }
 
+bool pit417_pterm_text_key(const struct pit417_pterm *link, int key)
+{
+    if (key >= 0x20 && key <= 0x7e)
+        return true;
+    if (!link || link->version != PTERM_LATIN_VERSION)
+        return false;
+    /* CP437 Latin letters, including AE and sharp S. Keep Greek and
+     * symbols out regardless of the host locale. */
+    return (key >= 0x80 && key <= 0x9a) || (key >= 0xa0 && key <= 0xa5) || key == 0xe1;
+}
+
 bool pit417_pterm_edit_line_echo(const struct pit417_pterm *link, char *text, size_t capacity,
     bool digits, void (*echo)(void *, const char *, size_t), void *context)
 {
@@ -347,7 +359,7 @@ bool pit417_pterm_edit_line_echo(const struct pit417_pterm *link, char *text, si
             if (length)
                 text[--length] = '\0';
         } else if (length + 1 < capacity && (digits ? key >= '0' && key <= '9'
-            : key >= 0x20 && key <= 0x7e)) {
+            : pit417_pterm_text_key(link, key))) {
             text[length++] = (char)key;
             text[length] = '\0';
         }
@@ -362,25 +374,41 @@ bool pit417_pterm_edit_line(const struct pit417_pterm *link, char *text, size_t 
     return pit417_pterm_edit_line_echo(link, text, capacity, digits, NULL, NULL);
 }
 
-enum pit417_pterm_activation pit417_pterm_activate(const struct pit417_pterm *link)
+enum pit417_pterm_activation pit417_pterm_activate(struct pit417_pterm *link)
 {
+    link->version = 0;
     char request;
     if (!pit417_pterm_receive(link, &request, 1, 1, NULL))
         return PIT417_PTERM_FAILED;
     if (request != PIT417_PTERM_PREFIX)
         return PIT417_PTERM_ANSI;
 
-    /* The advisory word and string are consumed but do not select a mode. */
+    /* The advisory word and string do not select a mode. DOS terminals
+     * consume the second status without testing it, then offer 415. */
     char word[2], advisory[PIT417_PTERM_MAX_PAYLOAD];
     if (!pit417_pterm_receive(link, word, sizeof word, sizeof word, NULL)
         || !pit417_pterm_receive(link, advisory, sizeof advisory, 0, NULL)
-        || !pit417_pterm_send(link, "Y", 1)
-        || !pit417_pterm_send(link, "Y", 1)
-        || !pit417_pterm_receive(link, word, sizeof word, sizeof word, NULL))
+        || !pit417_pterm_send_byte(link, 'Y')
+        || !pit417_pterm_send_byte(link, 'X'))
         return PIT417_PTERM_FAILED;
-    if (read_le16(word) == PTERM_VERSION)
-        return pit417_pterm_send(link, "Y", 1) ? PIT417_PTERM_ACTIVE : PIT417_PTERM_FAILED;
 
-    /* The session displays the rejection before waiting for dismissal. */
-    return pit417_pterm_send(link, "N", 1) ? PIT417_PTERM_REJECTED : PIT417_PTERM_FAILED;
+    uint16_t previous = 0;
+    for (;;) {
+        if (!pit417_pterm_receive(link, word, sizeof word, sizeof word, NULL))
+            return PIT417_PTERM_FAILED;
+        uint16_t version = read_le16(word);
+        if (previous && version >= previous)
+            return PIT417_PTERM_FAILED;
+        if (version == PTERM_BASE_VERSION || version == PTERM_LATIN_VERSION) {
+            if (!pit417_pterm_send_byte(link, 'Y'))
+                return PIT417_PTERM_FAILED;
+            link->version = version;
+            return PIT417_PTERM_ACTIVE;
+        }
+        if (!pit417_pterm_send_byte(link, 'N'))
+            return PIT417_PTERM_FAILED;
+        if (version <= PTERM_BASE_VERSION)
+            return PIT417_PTERM_REJECTED;
+        previous = version;
+    }
 }

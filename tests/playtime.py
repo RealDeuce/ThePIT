@@ -91,16 +91,20 @@ def call(directory, seconds, name, sockets=None):
 
 
 def check_pterm(directory):
-    # Request PTERM version 415 on a UTF-8 call. The first startup
+    # Exercise both protocol versions on TCP connections. The first startup
     # record is the single-node flag (zero) with two high-bit CRC bytes.
     ack = b"\x06\x06"
     yes = bytes.fromhex("18 01 00 59 56 1e 04")
     request = bytes.fromhex("05 18 01 00 05 0a 1e 04 18 02 00 01 00 f0 e3 04 "
                             "18 02 00 50 00 f0 b2 04")
-    version = bytes.fromhex("18 02 00 9f 01 01 63 04")
+    negotiate = bytes.fromhex("18 01 00 58 57 1e 04")
+    legacy = bytes.fromhex("18 02 00 9f 01 01 63 04")
+    cp437 = bytes.fromhex("18 02 00 a5 01 01 59 04")
+    newer = bytes.fromhex("18 02 00 a6 01 01 5a 04")
+    no = bytes.fromhex("18 01 00 4e 41 1e 04")
     flag = bytes.fromhex("18 02 00 00 00 f0 e2 04")
-    handshake = ack * 3 + yes * 2 + ack + yes
-    for name in ("BBSDEV.DRP", "door32.sys"):
+    opening = ack * 3 + yes
+    for name, version in (("BBSDEV.DRP", cp437), ("door32.sys", legacy)):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(1)
@@ -115,7 +119,7 @@ def check_pterm(directory):
             peer.sendall(request + ack * 2 + version + ack)
             # Both raw TCP and Telnet must start the 27-byte header
             # without waiting for an ACK of the single-node flag.
-            expected = handshake + flag + b"\x18\x1b\x00"
+            expected = opening + negotiate + ack + yes + flag + b"\x18\x1b\x00"
             with peer.makefile("rb") as stream:
                 if stream.read(len(expected)) != expected:
                     raise AssertionError(f"Missing windowed PTERM startup over {name}")
@@ -125,14 +129,24 @@ def check_pterm(directory):
             if door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
                 raise AssertionError(f"TCP_NODELAY not restored on return to {name}")
 
-    # Local streams have no TCP_NODELAY. Withhold every ACK through the
-    # ten startup and three new-player equipment records, then reject armor.
+    # Local streams have no TCP_NODELAY. After version fallback, withhold
+    # all 13 startup and equipment ACKs, then reject armor.
     with call(directory, 0, "BBSDEV.DRP") as (peer, game):
         expect(peer, b"\x1b[1;1H\x1b[1;1H")
-        peer.sendall(request + ack * 2 + version + ack)
+        peer.sendall(request)
         with peer.makefile("rb") as stream:
-            if stream.read(len(handshake)) != handshake:
-                raise AssertionError("Unexpected PTERM handshake")
+            if stream.read(len(opening)) != opening:
+                raise AssertionError("Missing PTERM opening reply")
+            peer.sendall(ack)
+            if stream.read(len(negotiate)) != negotiate:
+                raise AssertionError("Missing PTERM version negotiation")
+            peer.sendall(ack + newer)
+            if stream.read(len(ack + no)) != ack + no:
+                raise AssertionError("Expected rejection of protocol 422")
+            peer.sendall(ack + legacy)
+            if stream.read(len(ack + yes)) != ack + yes:
+                raise AssertionError("Expected fallback to protocol 415")
+            peer.sendall(ack)
             for _ in range(13):
                 header = stream.read(3)
                 if len(header) != 3 or header[0] != 0x18:

@@ -279,35 +279,89 @@ static bool receive_binary(void)
         && size == 1 && decoded[0] == 5 && output_is(&received, "\x15\x15\x06\x06", 4);
 }
 
+static bool negotiated_fields(struct pit417_pterm *link)
+{
+    /* Compare all extended input bytes with the protocol's letter list. */
+    static const char latin[] = "\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f"
+        "\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\xa0\xa1\xa2\xa3\xa4\xa5\xe1";
+    for (int key = 0; key <= 0xff; ++key) {
+        bool allowed = (key >= ' ' && key <= '~')
+            || (link->version == 421 && key >= 0x80 && strchr(latin, key));
+        if (pit417_pterm_text_key(link, key) != allowed)
+            return false;
+    }
+
+    /* Raw Greek alpha and box drawing must not displace an announced
+     * e-acute or the raw sharp S immediately after it. */
+    static const char keys[] = "A\x80\x7f\xe0\xc4\x05\x18\x01\x00\x82\x8d\xe1\x04\xe1\xff\r"
+        "1\x82" "2\r";
+    struct stream *stream = link->context;
+    reset_stream(stream, keys, sizeof keys - 1);
+    char text[10] = "", amount[4] = "";
+    const char *expected = link->version == 421 ? "A\x80\x82\xe1" : "A";
+    return pit417_pterm_edit_line(link, text, sizeof text, false)
+        && !strcmp(text, expected) && pit417_pterm_edit_line(link, amount, sizeof amount, true)
+        && !strcmp(amount, "12") && !stream->remaining && output_is(stream, "\x06\x06", 2);
+}
+
 static bool activate(void)
 {
 #define ACK "\x06\x06"
+#define NAK "\x15\x15"
 #define PREAMBLE "\x18\x01\x00\x05\x0a\x1e\x04" \
     "\x18\x02\x00\x01\x00\xf0\xe3\x04" \
     "\x18\x02\x00\x50\x00\xf0\xb2\x04" ACK ACK
 #define Y "\x18\x01\x00Y\x56\x1e\x04"
-    static const char valid[] = PREAMBLE "\x18\x02\x00\x9f\x01\x01\x63\x04" ACK "x";
-    static const char invalid[] = PREAMBLE "\x18\x02\x00\xa1\x01\x01\x5d\x04" ACK
-        "\x05\x18\x01\x00\x0d\x02\x1e\x04" "x";
-    static const char ansi[] = "\x18\x01\x00\x04\x0b\x1e\x04" "x";
-    static const char success[] = ACK ACK ACK Y Y ACK Y;
-    static const char rejection[] = ACK ACK ACK Y Y ACK "\x18\x01\x00N\x41\x1e\x04" ACK;
-    struct stream stream = {INPUT_BYTES(valid)};
+#define X "\x18\x01\x00X\x57\x1e\x04"
+#define N "\x18\x01\x00N\x41\x1e\x04"
+#define OFFER ACK ACK ACK Y X
+#define V415 "\x18\x02\x00\x9f\x01\x01\x63\x04"
+#define V417 "\x18\x02\x00\xa1\x01\x01\x5d\x04"
+#define V421 "\x18\x02\x00\xa5\x01\x01\x59\x04"
+#define V422 "\x18\x02\x00\xa6\x01\x01\x5a\x04"
+#define CASE(input, output, result, version) \
+    {input "x", sizeof(input "x") - 1, output, sizeof(output) - 1, result, version}
+    static const struct {
+        const char *input;
+        size_t length;
+        const char *output;
+        size_t size;
+        enum pit417_pterm_activation result;
+        unsigned version;
+    } cases[] = {
+        CASE(PREAMBLE V415 ACK, OFFER ACK Y, PIT417_PTERM_ACTIVE, 415),
+        CASE(PREAMBLE V421 ACK, OFFER ACK Y, PIT417_PTERM_ACTIVE, 421),
+        CASE(PREAMBLE V422 ACK V421 ACK, OFFER ACK N ACK Y, PIT417_PTERM_ACTIVE, 421),
+        CASE(PREAMBLE V422 ACK V417 ACK V415 ACK, OFFER ACK N ACK N ACK Y, PIT417_PTERM_ACTIVE, 415),
+        /* A transport NAK repeats the negative status for the same offer. */
+        CASE(PREAMBLE V417 NAK ACK V415 ACK, OFFER ACK N N ACK Y, PIT417_PTERM_ACTIVE, 415),
+        /* Do not select a version until the final Y is acknowledged. */
+        CASE(PREAMBLE V421 NAK NAK NAK, OFFER ACK Y Y Y, PIT417_PTERM_FAILED, 0),
+        CASE(PREAMBLE V417 ACK V417, OFFER ACK N ACK, PIT417_PTERM_FAILED, 0),
+        CASE(PREAMBLE V417 ACK V421, OFFER ACK N ACK, PIT417_PTERM_FAILED, 0),
+        CASE("\x18\x01\x00\x04\x0b\x1e\x04", ACK, PIT417_PTERM_ANSI, 0),
+    };
+    struct stream stream;
     struct pit417_pterm link = connection(&stream);
-    if (pit417_pterm_activate(&link) != PIT417_PTERM_ACTIVE || stream.remaining != 1
-        || !output_is(&stream, success, sizeof success - 1))
-        return false;
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        reset_stream(&stream, cases[i].input, cases[i].length);
+        if (pit417_pterm_activate(&link) != cases[i].result || link.version != cases[i].version
+            || stream.remaining != 1 || !output_is(&stream, cases[i].output, cases[i].size)
+            || (link.version && !negotiated_fields(&link))) {
+            fprintf(stderr, "PTERM activation case %u failed\n", (unsigned)i);
+            return false;
+        }
+    }
 
+    /* A version below the baseline ends negotiation with a dismissal key. */
+    static const char invalid[] = PREAMBLE "\x18\x02\x00\x9e\x01\x01\x62\x04" ACK
+        "\x05\x18\x01\x00\x0d\x02\x1e\x04" "x";
+    static const char rejection[] = OFFER ACK N ACK;
     reset_stream(&stream, invalid, sizeof invalid - 1);
-    if (pit417_pterm_activate(&link) != PIT417_PTERM_REJECTED
-        || !output_is(&stream, rejection, sizeof rejection - 3)
-        || pit417_pterm_key(&link, false) != '\r' || stream.remaining != 1
-        || !output_is(&stream, rejection, sizeof rejection - 1))
-        return false;
-
-    reset_stream(&stream, ansi, sizeof ansi - 1);
-    return pit417_pterm_activate(&link) == PIT417_PTERM_ANSI && stream.remaining == 1
-        && output_is(&stream, ACK, 2);
+    return pit417_pterm_activate(&link) == PIT417_PTERM_REJECTED && !link.version
+        && output_is(&stream, rejection, sizeof rejection - 3)
+        && pit417_pterm_key(&link, false) == '\r' && stream.remaining == 1
+        && output_is(&stream, rejection, sizeof rejection - 1);
 }
 
 int main(void)
