@@ -62,25 +62,52 @@ static int read_remote_byte(void *context, uint32_t wait_ms)
     return -1;
 }
 
+static bool serial_port(void)
+{
+    return od_control.od_com_method == COM_INTERNAL || od_control.od_com_method == COM_FOSSIL
+        || od_control.od_com_method == COM_WIN32;
+}
+
+static uint32_t queued_ms(size_t bytes)
+{
+    if (!serial_port() || !od_control.baud)
+        return 0;
+    /* od_send() returns when the driver accepts the last byte. At
+     * 2400 baud a full 3072-byte transmit queue takes 12.8 seconds. */
+    if (bytes > od_control.od_com_tx_buf)
+        bytes = od_control.od_com_tx_buf;
+    return (bytes * 10000UL + od_control.baud - 1) / od_control.baud;
+}
+
 static bool write_remote_bytes(void *context, const char *data, size_t size)
 {
     (void)context;
     if (!od_carrier())
         return false;
+    /* Give slow serial links a fresh write deadline as they make
+     * progress. Keep each OpenDoors count representable as an INT. */
+    size_t limit = serial_port() ? 256 : 16384;
+    while (size) {
+        INT count = (INT)(size < limit ? size : limit);
 #ifdef ODPLAT_WIN32
-    /* The legacy DOOR32.DLL only supports uncounted writes. Its CP437
-     * sessions can still use od_disp(). DOOR32.SYS sockets use od_send(). */
-    if (od_control.od_com_method == COM_DOOR32 && !od_control.od_cp437_to_utf8_out) {
-        od_disp(data, (INT)size, FALSE);
-        return true;
-    }
+        /* The legacy DOOR32.DLL only supports uncounted writes. */
+        if (od_control.od_com_method == COM_DOOR32 && !od_control.od_cp437_to_utf8_out) {
+            od_disp(data, count, FALSE);
+        } else
 #endif
-    /* A timeout can leave a partial frame on the wire. Only a complete
-     * write can proceed to the protocol's ACK and retry handling. */
-    INT sent;
-    return od_send(data, (INT)size, &sent, PIT417_PTERM_WAIT_MS) == OD_SEND_OK;
+        {
+            /* Never replay a packet after a partial write. */
+            INT sent;
+            if (od_send(data, count, &sent, PIT417_PTERM_WAIT_MS) != OD_SEND_OK)
+                return false;
+        }
+        data += count;
+        size -= count;
+    }
+    return true;
 }
 
 const struct pit417_pterm pit417_pterm_opendoors = {
-    .milliseconds = session_ms, .read_byte = read_remote_byte, .write_bytes = write_remote_bytes
+    .milliseconds = session_ms, .read_byte = read_remote_byte, .write_bytes = write_remote_bytes,
+    .queued_ms = queued_ms
 };

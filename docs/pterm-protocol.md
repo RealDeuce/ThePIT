@@ -1,10 +1,12 @@
 # PIT graphics protocol receive branches
 
-PTERM and the door both keep game state. The same one-byte frame can carry a menu key, an event selector, an arena turn, or an empty item name. The caller determines which interpretation is valid. Wire version **415** is the compatibility baseline. Version **421** adds Latin letters from CP437 to text input. The door sends its game release number separately during registration, after any new-player fields. Use the negotiated wire version to select input behavior.
+PTERM and the door both keep game state. The same one-byte record can carry a menu key, an event selector, an arena turn, or an empty item name. The caller determines which interpretation is valid. Wire version **415** is the compatibility baseline. Version **421** groups door output into acknowledged packets and adds Latin letters from CP437 to text input. The door sends its game release number separately during registration, after any new-player fields. Use the negotiated wire version to select the transport and input behavior.
 
 The [call-site index](pterm-call-sites.tsv) lists every direct typed frame call in the DOS 4.17 PTERM and PIT load images. Each row gives the instruction offset, enclosing routine offset, direction, diagnostic label, type, payload size, number of wire-traced calls and an example capture with the offset in that direction's byte stream. Addresses are hexadecimal offsets from the unpacked program image after the PSP. Diagnostic labels exist only in the executable. For example, PTERM uses `#MEM_10` for movement, a magic descriptor and a random effect at different sites. ASCIIZ includes the terminating zero. N in an arena block size is the actor count.
 
 ## Activation and transport
+
+The frame rules in this table apply throughout activation, to both directions in 415 and to terminal input in 421.
 
 | Wait | How to consume it | Reference |
 | --- | --- | --- |
@@ -37,9 +39,47 @@ This door accepts exactly **421** and **415**. The following examples show frame
 
 DOS PTERM 4.15, 4.16 and 4.17 all read and discard the second status and send 415. Their first and final status checks reject only uppercase `N`. The 4.17 door loads literal `Y` bytes at `36e2b` and `36e3b`.
 
+### Door output in 421
+
+Switch after the terminal ACKs the final `Y` accepting 421. If that ACK is lost, the door repeats the legacy `Y` frame (`18 01 00 59 56 1e 04`). Recognize and ACK it again while waiting for the first packet. Starting with the first startup record, use the same packet format on TCP, Telnet, serial and stdio. Only the door sends packets. The terminal still sends raw editor input and announced, individually framed keys. The door still replies to those frames with `06 06` or `15 15` independently of the packet sequence.
+
+PIT accumulates output until it needs input (including a poll), starts a timed wait, waits on another node or returns to ANSI. Send nothing for an empty buffer. Send all pending entries in order in one packet and await its ACK before proceeding. A terminal must accept a packet boundary between any two logical records. There is no packet size or record count limit on the wire. The door starts with 16 KiB of storage and grows it as needed. An implementation that runs out of storage must end the exchange without applying a partial packet.
+
+All multibyte values are little-endian. The byte strings in the tables and examples are hexadecimal.
+
+| Field | Encoding |
+| --- | --- |
+| Start | `18` |
+| Sequence | One byte, initially `00`, alternating with `01` |
+| Entries | One or more repetitions of a 16-bit length and that many data bytes. Bit 15 marks raw bytes. Bits 0–14 give the byte count, at most 512 per entry. |
+| Checksum | Four-byte CRC-32/ISO-HDLC over the unescaped sequence, length words (including bit 15) and data in order. Use reflected polynomial `edb88320`, initial value and final XOR `ffffffff`, as in zlib CRC-32. |
+| End | `04` |
+
+Escape everything between the delimiters, including the checksum. Replace `04`, `10` and `18` with `10 24`, `10 30` and `10 38` respectively. An unescaped `18` always begins a new packet, discarding any partial packet. On an invalid escape discard through the next delimiter. A receiver waiting for a packet should time out on lack of progress, allowing a large packet to take longer than ten seconds on a slow line.
+
+Validate the entire packet, including sequence, CRC and entry boundaries, before delivering any data. Queue each ordinary entry as one typed record, preserving zero-length records and ASCIIZ terminators. Deliver raw entries in order as the corresponding unframed bytes, including ENQ, operator input and ANSI music. For example, an announced event consists of raw `05`, a one-byte record containing `06`, then a one-byte selector record and any event data. The logical reads below still apply. There are no inner frame markers, checksums or replies. A valid packet with an unexpected game record is a game protocol error. Replaying the packet cannot correct that error.
+
+| Sequence | ACK | NAK |
+| --- | --- | --- |
+| `00` | `06 06` | `15 15` |
+| `01` | `16 16` | `19 19` |
+
+* The terminal initially expects `00`. On a valid expected packet, queue the entries once, ACK immediately and toggle the expected sequence. Do this before rendering, playing music or waiting for user input. On a valid repeat of the last accepted packet, ACK its sequence again without queuing anything or toggling. Keep servicing repeats while waiting for a key or key ACK. On a malformed packet, NAK the **expected** sequence and leave the queue unchanged.
+* PIT keeps one packet outstanding. Only a matching ACK advances the sequence and releases the buffer. Ignore stale replies. On a matching NAK or ten seconds without a matching reply after transmission, resend the identical packet, including the start byte. Stop after three transmissions or on a failed write. On a serial port allow the transmit queue to drain when calculating the deadline. There is no send window in 421.
+* Send the packet reply before any input prompted by that packet. If a terminal key crosses a door announcement, service the packet first. A timeout announcement supplies the fallback key and cancels the crossing key. If a framed key still needs delivery after an interrupted exchange, resend it with its ENQ after the packet ACK. The terminal must not count a packet retry as another key or event. After the final packet, leave the following ANSI output for the BBS.
+
+Example packets, including escaping and CRC, start with sequence zero. The first carries the three data bytes `04 10 18`. The second releases the alias wait with event `0f` and supplies the duplicate-name result word zero.
+
+```text
+PIT    18 00 03 00 10 24 10 30 10 38 a8 f9 c5 a8 04
+PTERM  06 06
+PIT    18 01 01 80 05 01 00 06 01 00 0f 02 00 00 00 c1 b4 31 27 04
+PTERM  16 16
+```
+
 ### Text entry in 421
 
-The only difference after negotiation is which characters a player or operator can enter in text fields and chat. Both versions accept printable ASCII (`20`–`7e` hex). Starting at signup, 421 also accepts these 34 CP437 letters in raw and framed text input.
+Both versions accept printable ASCII (`20`–`7e` hex). Starting at signup, 421 also accepts these 34 CP437 letters in raw and framed text input.
 
 | CP437 bytes (hex) | Additional letters |
 | --- | --- |
@@ -49,21 +89,21 @@ The only difference after negotiation is which characters a player or operator c
 
 Use the same list for aliases, attack and loss phrases, taunts, pages, multiplayer messages and operator chat. Send one CP437 byte per character even on a UTF-8 BBS connection. For example, `Café` is `43 61 66 82`. Skip unsupported characters on both ends so the local echo and the door agree. This excludes DEL, Greek letters, drawing characters and other extended bytes outside the table. Existing strings and binary records retain their original bytes.
 
-Numeric fields still accept only ASCII digits. Field widths and backspace count single bytes. Control keys, menu commands, framing, record layouts, checksums and ACKs retain their 415 meanings.
+Numeric fields still accept only ASCII digits. Field widths and backspace count single bytes. Control keys, menu commands and game record layouts retain their 415 meanings.
 
-### Send window on reliable streams
+### Activation and the 415 send window on reliable streams
 
 On TCP connections, SyncTERM sends the three activation records (request, advisory word and string) before waiting for their ACKs. It still waits for both status records before sending the version. Gameplay keys remain synchronous because an announced event can interrupt a key exchange.
 
 OpenDoors enables `TCP_NODELAY` on TCP sockets for the entire session, including the ANSI invitation and PTERM activation. It batches ANSI drawing operations and flushes prompts before waiting for input. Binary PTERM records go directly through `od_send()`.
 
-After activation, PIT sends successive records on OpenDoors stream sockets, including raw TCP and Telnet, without waiting for every reply. The window depends only on the socket type, even if `TCP_NODELAY` is unavailable. Each frame retains its own length, checksum and ACK pair. The door waits for the oldest ACK when the next frame would exceed 32 outstanding records or 1,021 framed bytes. DOS PTERM 4.17's UART receive ring wraps at 1,024 bytes (interrupt at `05703`, reader at `05e8b`). One slot distinguishes full from empty and two bytes allow for the ACK of a caller key.
+After activation with 415, PIT sends successive records on OpenDoors stream sockets, including raw TCP and Telnet, without waiting for every reply. The window depends only on the socket type, even if `TCP_NODELAY` is unavailable. Each frame retains its own length, checksum and ACK pair. The door waits for the oldest ACK when the next frame would exceed 32 outstanding records or 1,021 framed bytes. DOS PTERM 4.17's UART receive ring wraps at 1,024 bytes (interrupt at `05703`, reader at `05e8b`). One slot distinguishes full from empty and two bytes allow for the ACK of a caller key.
 
 PIT collects all outstanding replies before reading a key, announcing an event or returning to ANSI. A NAK for the last outstanding record permits up to two retransmissions. An earlier NAK ends the exchange because PTERM can accept a later record in the rejected record's place. A timeout also ends a windowed exchange. Serial, stdio and unrecognized transports retain the original stop-and-wait and retry behavior.
 
 ## Input, events and multiplayer
 
-Here `05 / 06 / selector` means a raw ENQ followed by two separately acknowledged one-byte frames. In contrast, `05 / 0f` delivers the single key 0f. The selector and key have different consumers.
+Here `05 / 06 / selector` means a raw ENQ followed by two one-byte records. In 415 each frame is acknowledged separately. In 421 the packet carries the ENQ and both records. The sequence `05 / 0f` delivers the single key 0f. The selector and key have different consumers.
 
 | Active wait | Branch and following records |
 | --- | --- |
@@ -110,7 +150,7 @@ A partially stale category on an old door remains ambiguous. If it sends fewer n
 
 ## Verification and limits
 
-The DOS 4.15, 4.16 and 4.17 terminals all completed Fast Login and returned to the BBS using 415 after receiving `Y`, `X` from the updated door. The [transport tests](../tests/pterm.c) cover version fallback, transport retries and input filtering. The [socket tests](../tests/playtime.py) exercise both accepted versions and a rejected offer followed by 415.
+The DOS 4.15, 4.16 and 4.17 terminals all completed Fast Login and returned to the BBS using 415 after receiving `Y`, `X` from the updated door. The [transport tests](../tests/pterm.c) cover version fallback, input filtering, both example packets, retries and buffer growth past 64 KiB. The [socket tests](../tests/playtime.py) exercise both accepted versions on TCP and Telnet, including a simulated 421 terminal that rejects the startup packet once, signs up and exits. They also check a rejected offer followed by 415.
 
 The reference images were DOS 4.17 PTERM.EXE (SHA-256 `223c490159ad04e3949be8ab44e0d3b1c26b07df4d0f51f725e81c1fc3970c63`) and PIT.EXE (`b32b335db46acde8a1b2f9934b2f2c8a4102d874b1edee8bfacc4e5ed6aaca43`). The reference corpus tools `audit_call_references.py` and `check_call_coverage.py` matched the disassembly to independently checksummed directional frames. The index covers 309 client sites and 336 door sites. Of the 301 client receive sites, 295 have a wire observation. The remaining six reads and two sends occur in helpers with no identified direct caller. The paired logs exercise all 336 original door sites. These are site counts. A single site can serve multiple game branches.
 

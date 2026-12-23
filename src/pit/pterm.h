@@ -26,10 +26,13 @@ struct pit417_pterm {
     /* One byte or a negative value on timeout/disconnect. UINT32_MAX waits indefinitely. */
     int (*read_byte)(void *context, uint32_t wait_ms);
     bool (*write_bytes)(void *context, const char *data, size_t size);
+    /* Optional time for queued serial output to reach the terminal. */
+    uint32_t (*queued_ms)(size_t bytes);
     /* Return a local key, zero, or -1 to stop. A dialog can clear raw input. */
     int (*poll_local_key)(void *context, bool *raw);
     void (*key_activity)(void *context);
     struct pit417_pterm_window *window;
+    struct pit417_pterm_packet *packet;
     uint16_t version; /* Negotiated wire version, zero until accepted. */
 };
 
@@ -43,8 +46,10 @@ enum pit417_pterm_activation {
     PIT417_PTERM_ACTIVE
 };
 
-/* Windowed sends write immediately. Drain before changing direction. */
+/* Flush sends a pending 421 packet. Drain also collects 415 window ACKs. */
+bool pit417_pterm_flush(const struct pit417_pterm *);
 bool pit417_pterm_drain(const struct pit417_pterm *);
+bool pit417_pterm_raw(const struct pit417_pterm *, const char *, size_t);
 bool pit417_pterm_send(const struct pit417_pterm *, const char *, size_t);
 bool pit417_pterm_send_byte(const struct pit417_pterm *, uint8_t);
 bool pit417_pterm_send_word(const struct pit417_pterm *, uint16_t);
@@ -68,5 +73,7 @@ bool pit417_pterm_edit_line_echo(const struct pit417_pterm *, char *, size_t cap
     void (*echo)(void *, const char *, size_t), void *context);
 /* The opening prompt has already consumed the raw activation byte. */
 enum pit417_pterm_activation pit417_pterm_activate(struct pit417_pterm *);
+/* Release packet storage after the final drain. */
+void pit417_pterm_close(struct pit417_pterm *);
 
 #endif

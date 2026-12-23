@@ -1238,6 +1238,8 @@ static char expire_invitation(struct session *session, unsigned peer, char expec
 /* Wait by servicing OpenDoors input and rechecking the addressed mailbox. */
 static char wait_invitation(struct session *session, unsigned peer, char expected, const char *keys)
 {
+    if (session->pterm && !pit417_pterm_flush(session->pterm))
+        return 0;
     uint32_t started = pit417_ansi_session_milliseconds();
     for (;;) {
         char state = invitation_state(session, peer);

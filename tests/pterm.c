@@ -304,8 +304,6 @@ static bool negotiated_fields(struct pit417_pterm *link)
         && !strcmp(amount, "12") && !stream->remaining && output_is(stream, "\x06\x06", 2);
 }
 
-static bool activate(void)
-{
 #define ACK "\x06\x06"
 #define NAK "\x15\x15"
 #define PREAMBLE "\x18\x01\x00\x05\x0a\x1e\x04" \
@@ -319,6 +317,9 @@ static bool activate(void)
 #define V417 "\x18\x02\x00\xa1\x01\x01\x5d\x04"
 #define V421 "\x18\x02\x00\xa5\x01\x01\x59\x04"
 #define V422 "\x18\x02\x00\xa6\x01\x01\x5a\x04"
+
+static bool activate(void)
+{
 #define CASE(input, output, result, version) \
     {input "x", sizeof(input "x") - 1, output, sizeof(output) - 1, result, version}
     static const struct {
@@ -346,11 +347,13 @@ static bool activate(void)
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         reset_stream(&stream, cases[i].input, cases[i].length);
         if (pit417_pterm_activate(&link) != cases[i].result || link.version != cases[i].version
+            || (link.packet != NULL) != (link.version == 421)
             || stream.remaining != 1 || !output_is(&stream, cases[i].output, cases[i].size)
             || (link.version && !negotiated_fields(&link))) {
             fprintf(stderr, "PTERM activation case %u failed\n", (unsigned)i);
             return false;
         }
+        pit417_pterm_close(&link);
     }
 
     /* A version below the baseline ends negotiation with a dismissal key. */
@@ -364,8 +367,98 @@ static bool activate(void)
         && output_is(&stream, rejection, sizeof rejection - 1);
 }
 
+/* 130 maximum-length records exceed 64 KiB even before escaping.
+ * Check the complete write without keeping another copy on the stack. */
+static bool large_packet(void *context, const char *data, size_t size)
+{
+    struct stream *stream = context;
+    if (size != 2 + 130 * 1026 + 6 || memcmp(data, "\x18\x00", 2))
+        return false;
+    data += 2;
+    for (unsigned record = 0; record < 130; ++record) {
+        if (memcmp(data, "\x00\x02", 2))
+            return false;
+        data += 2;
+        for (unsigned i = 0; i < 512; ++i, data += 2) {
+            if (memcmp(data, "\x10\x38", 2))
+                return false;
+        }
+    }
+    ++stream->size;
+    return !memcmp(data, "\x51\x10\x30\x92\x38\x04", 6);
+}
+
+static uint32_t queued_ms(size_t bytes)
+{
+    return (uint32_t)bytes * 5;
+}
+
+static bool packets(void)
+{
+#define ACK1 "\x16\x16"
+#define NAK1 "\x19\x19"
+#define QUOTED "\x18\x00\x03\x00\x10\x24\x10\x30\x10\x38\xa8\xf9\xc5\xa8\x04"
+#define ALIAS "\x18\x01\x01\x80\x05\x01\x00\x06\x01\x00\x0f\x02\x00\x00\x00\xc1\xb4\x31\x27\x04"
+#define FALLBACK "\x18\x01\x01\x80\x05\x01\x00\x20\x30\x0d\xd3\x4c\x04"
+    struct stream stream = {INPUT_BYTES(PREAMBLE V421 ACK)};
+    struct pit417_pterm link = connection(&stream);
+    if (pit417_pterm_activate(&link) != PIT417_PTERM_ACTIVE)
+        return false;
+    bool ok = false;
+    /* The first two examples in the specification. Skip stale replies,
+     * replay identical bytes, then read the key following the ACK. */
+    static const char replies[] = ACK1 NAK1 NAK ACK ACK NAK ACK1 "x";
+    reset_stream(&stream, replies, sizeof replies - 1);
+    if (!pit417_pterm_send(&link, "\x04\x10\x18", 3) || stream.size
+        || !pit417_pterm_drain(&link) || !pit417_pterm_drain(&link)
+        || !output_is(&stream, QUOTED QUOTED, sizeof(QUOTED QUOTED) - 1)
+        || !pit417_pterm_event(&link, 0x0f) || !pit417_pterm_send_word(&link, 0)
+        || stream.size != sizeof(QUOTED QUOTED) - 1 || pit417_pterm_key(&link, true) != 'x'
+        || !output_is(&stream, QUOTED QUOTED ALIAS, sizeof(QUOTED QUOTED ALIAS) - 1))
+        goto done;
+
+    reset_stream(&stream, ACK, 2);
+    link.write_bytes = large_packet;
+    char data[512];
+    memset(data, 0x18, sizeof data);
+    for (unsigned i = 0; i < 130; ++i) {
+        if (!pit417_pterm_send(&link, data, sizeof data) || stream.size)
+            goto done;
+    }
+    if (!pit417_pterm_drain(&link) || stream.size != 1 || stream.remaining)
+        goto done;
+    link.write_bytes = write_bytes;
+
+    /* Withhold the ACK until the timer causes a retransmission. */
+    static const char crossed[] = "\x05\x18\x01\x00" "a\x6e\x1e\x04" ACK1;
+    reset_stream(&stream, crossed, sizeof crossed - 1);
+    stream.reply_after = sizeof(FALLBACK);
+    link.queued_ms = queued_ms;
+    if (pit417_pterm_timeout_key(&link, ' ') != 0 || stream.remaining
+        || stream.clock != PIT417_PTERM_WAIT_MS + queued_ms(sizeof(FALLBACK) - 1)
+        || !output_is(&stream, FALLBACK FALLBACK, sizeof(FALLBACK FALLBACK) - 1))
+        goto done;
+    /* An empty logical record is distinct from an empty packet. */
+    reset_stream(&stream, ACK, 2);
+    if (!pit417_pterm_send(&link, NULL, 0) || !pit417_pterm_flush(&link)
+        || !output_is(&stream, "\x18\x00\x00\x00\x12\xd9\x41\xff\x04", 9))
+        goto done;
+    reset_stream(&stream, NAK1 NAK1 NAK1 ACK1, 8);
+    ok = pit417_pterm_announce_byte(&link, ' ') && !pit417_pterm_drain(&link)
+        && !pit417_pterm_send_byte(&link, 42) && !pit417_pterm_drain(&link)
+        && stream.remaining == 2
+        && output_is(&stream, FALLBACK FALLBACK FALLBACK, sizeof(FALLBACK FALLBACK FALLBACK) - 1);
+done:
+    pit417_pterm_close(&link);
+    return ok;
+}
+
 int main(void)
 {
+    if (!packets()) {
+        fputs("PTERM packet exchange failed\n", stderr);
+        return 1;
+    }
     if (!send_window() || !window_replies()) {
         fputs("PTERM send window failed\n", stderr);
         return 1;

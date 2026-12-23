@@ -80,7 +80,8 @@ def call(directory, seconds, name, sockets=None):
         drop.write_bytes(("\r\n".join(fields) + "\r\n").encode())
         peer.settimeout(15)
         with subprocess.Popen([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
-                              env=dict(os.environ, BBSDEV_DRP=str(directory / "BBSDEV.DRP")),
+                              env=dict(os.environ, BBSDEV_DRP=str(directory / "BBSDEV.DRP"),
+                                       OPENDOORS_TELNET_BINARY="BOTH"),
                               stdin=subprocess.DEVNULL, pass_fds=(door.fileno(),)) as game:
             door.close()
             try:
@@ -88,6 +89,84 @@ def call(directory, seconds, name, sockets=None):
             finally:
                 if game.poll() is None:
                     game.kill()
+
+
+def read_packet(stream, sequence, telnet=False):
+    if stream.read(1) != b"\x18":
+        raise AssertionError("Missing 421 packet")
+    packet = bytearray()
+    while True:
+        byte = stream.read(1)
+        if not byte or byte == b"\x18":
+            raise AssertionError("Incomplete 421 packet")
+        if byte == b"\x04":
+            break
+        if byte == b"\x10":
+            byte = stream.read(1)
+            if byte not in (b"\x24", b"\x30", b"\x38"):
+                raise AssertionError("Unexpected packet escape")
+            byte = bytes([byte[0] ^ 0x20])
+        if telnet and byte == b"\xff" and stream.read(1) != byte:
+            raise AssertionError("Undoubled Telnet IAC in 421 packet")
+        packet.extend(byte)
+    if (len(packet) < 7 or packet[0] != sequence
+            or binascii.crc32(packet[:-4]) != int.from_bytes(packet[-4:], "little")):
+        raise AssertionError(f"Invalid 421 packet {packet.hex()}")
+    entries = []
+    pos = 1
+    while pos < len(packet) - 4:
+        tag = int.from_bytes(packet[pos:pos+2], "little")
+        pos += 2
+        size = tag & 0x7fff
+        if size > 512 or pos + size > len(packet) - 4:
+            raise AssertionError("Invalid 421 entry size")
+        entries.append((bool(tag & 0x8000), bytes(packet[pos:pos+size])))
+        pos += size
+    return entries
+
+
+def play_packets(peer, game, stream, telnet=False):
+    ack = b"\x06\x06"
+    ack1 = b"\x16\x16"
+
+    def key(value):
+        # Unchanged client-to-door one-byte frames, including ENQ.
+        peer.sendall(b"\x05\x18\x01\x00" + bytes([value, value ^ 15, 0x1e, 4]))
+        if stream.read(2) != ack:
+            raise AssertionError(f"Missing ACK for key {value}")
+
+    startup = read_packet(stream, 0, telnet)
+    if (len(startup) != 13 or startup[0] != (False, b"\0\0")
+            or [len(data) for raw, data in startup if not raw][-3:] != [43, 48, 32]):
+        raise AssertionError("Expected startup and equipment together")
+    peer.sendall(b"\x15\x15")
+    if read_packet(stream, 0, telnet) != startup:
+        raise AssertionError("421 startup changed on retry")
+    peer.sendall(ack)
+    key(ord("Y"))
+    music = read_packet(stream, 1, telnet)
+    if len(music) != 1 or not music[0][0] or not music[0][1].startswith(b"\x1b[M"):
+        raise AssertionError("Expected a raw music entry")
+    peer.sendall(ack1)
+    key(ord("N"))
+    key(ord("E"))
+    peer.sendall(b"Caf\x82\r")
+    alias = read_packet(stream, 0, telnet)
+    if alias != [(True, b"\x05"), (False, b"\x06"), (False, b"\x0f"), (False, b"\0\0")]:
+        raise AssertionError("Missing alias event or duplicate check")
+    peer.sendall(ack + b"\r\r")
+    key(32)
+    registration = read_packet(stream, 1, telnet)
+    if len(registration) != 6 or registration[0][1][2:7] != b"Caf\x82\0":
+        raise AssertionError("Missing 421 player registration or accented alias")
+    peer.sendall(ack1)
+    key(ord("Y"))
+    if len(read_packet(stream, 0, telnet)) != 6:
+        raise AssertionError("Missing fast login records")
+    peer.sendall(ack)
+    key(ord("X"))
+    if b"RETURNING YOU TO THE SYSTEM" not in stream.readline() or game.wait(timeout=5) != 0:
+        raise AssertionError("Failed 421 handoff")
 
 
 def check_pterm(directory):
@@ -99,12 +178,13 @@ def check_pterm(directory):
                             "18 02 00 50 00 f0 b2 04")
     negotiate = bytes.fromhex("18 01 00 58 57 1e 04")
     legacy = bytes.fromhex("18 02 00 9f 01 01 63 04")
-    cp437 = bytes.fromhex("18 02 00 a5 01 01 59 04")
+    packets = bytes.fromhex("18 02 00 a5 01 01 59 04")
     newer = bytes.fromhex("18 02 00 a6 01 01 5a 04")
     no = bytes.fromhex("18 01 00 4e 41 1e 04")
     flag = bytes.fromhex("18 02 00 00 00 f0 e2 04")
     opening = ack * 3 + yes
-    for name, version in (("BBSDEV.DRP", cp437), ("door32.sys", legacy)):
+    for name, version in (("BBSDEV.DRP", legacy), ("door32.sys", legacy),
+                          ("BBSDEV.DRP", packets), ("door32.sys", packets)):
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             listener.listen(1)
@@ -112,20 +192,27 @@ def check_pterm(directory):
             door, _ = listener.accept()
         # Keep the BBS copy open to check its settings across the handoff.
         door.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 0)
-        with door, call(directory, 0, name, sockets=(caller, door.dup())) as (peer, game):
+        path = directory if version == legacy else directory.parent / ("packets-" + name)
+        if version == packets:
+            shutil.copytree(directory, path)
+        with door, call(path, 0, name, sockets=(caller, door.dup())) as (peer, game):
             expect(peer, b"\x1b[1;1H\x1b[1;1H")
             if not door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
                 raise AssertionError(f"Nagle still enabled at the {name} ANSI prompt")
             peer.sendall(request + ack * 2 + version + ack)
-            # Both raw TCP and Telnet must start the 27-byte header
-            # without waiting for an ACK of the single-node flag.
-            expected = opening + negotiate + ack + yes + flag + b"\x18\x1b\x00"
+            expected = opening + negotiate + ack + yes
             with peer.makefile("rb") as stream:
                 if stream.read(len(expected)) != expected:
-                    raise AssertionError(f"Missing windowed PTERM startup over {name}")
-                peer.sendall(b"\x15\x15")
-                if game.wait(timeout=5) != 1:
-                    raise AssertionError("Expected PIT to stop on a mid-window NAK")
+                    raise AssertionError(f"Missing PTERM activation over {name}")
+                if version == packets:
+                    play_packets(peer, game, stream, name == "door32.sys")
+                else:
+                    # 415 must start the header without waiting for the flag ACK.
+                    if stream.read(len(flag) + 3) != flag + b"\x18\x1b\x00":
+                        raise AssertionError(f"Missing windowed PTERM startup over {name}")
+                    peer.sendall(b"\x15\x15")
+                    if game.wait(timeout=5) != 1:
+                        raise AssertionError("Expected PIT to stop on a mid-window NAK")
             if door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
                 raise AssertionError(f"TCP_NODELAY not restored on return to {name}")
 

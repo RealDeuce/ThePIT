@@ -1,5 +1,6 @@
 #include "pterm.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "packedio.h"
@@ -12,8 +13,21 @@ enum {
     PTERM_NAK = 0x15,
     PTERM_RETRY_LIMIT = 3,
     PTERM_BASE_VERSION = 415,
-    PTERM_LATIN_VERSION = 421
+    PTERM_PACKET_VERSION = 421,
+    PTERM_ESCAPE = 0x10,
+    PTERM_RAW = 0x8000
 };
+
+struct pit417_pterm_packet {
+    char *bytes;
+    size_t used, capacity;
+    uint32_t crc;
+    uint8_t sequence;
+    bool failed;
+};
+
+static const int packet_ack[] = {PTERM_ACK, 0x16};
+static const int packet_nak[] = {PTERM_NAK, 0x19};
 
 static uint32_t now(const struct pit417_pterm *link)
 {
@@ -26,6 +40,116 @@ static int read_before(const struct pit417_pterm *link, uint32_t start)
     if (elapsed >= PIT417_PTERM_WAIT_MS)
         return -1;
     return link->read_byte(link->context, PIT417_PTERM_WAIT_MS - elapsed);
+}
+
+/* Keep the escaped wire image so retries need no game state or re-encoding. */
+static void packet_octet(struct pit417_pterm_packet *packet, uint8_t byte)
+{
+    if (byte == PTERM_START || byte == PTERM_END || byte == PTERM_ESCAPE) {
+        packet->bytes[packet->used++] = PTERM_ESCAPE;
+        byte ^= 0x20;
+    }
+    packet->bytes[packet->used++] = (char)byte;
+}
+
+static void packet_data(struct pit417_pterm_packet *packet, const char *data, size_t size)
+{
+    for (size_t i = 0; i < size; ++i) {
+        uint8_t byte = (uint8_t)data[i];
+        packet->crc ^= byte;
+        for (int bit = 0; bit < 8; ++bit)
+            packet->crc = (packet->crc >> 1) ^ ((packet->crc & 1) ? 0xedb88320U : 0);
+        packet_octet(packet, byte);
+    }
+}
+
+static bool append_entry(struct pit417_pterm_packet *packet, const char *data, size_t size, bool raw)
+{
+    if (packet->failed)
+        return false;
+    if (size > PIT417_PTERM_MAX_PAYLOAD) {
+        packet->failed = true;
+        return false;
+    }
+    /* Reserve both delimiters, sequence, length, payload and CRC even
+     * when every interior byte needs quoting. No packet length field. */
+    size_t extra = 2 + 2 * (1 + 2 + size + 4);
+    if (packet->capacity - packet->used < extra) {
+        if (packet->capacity > SIZE_MAX / 2) {
+            packet->failed = true;
+            return false;
+        }
+        size_t capacity = packet->capacity ? 2 * packet->capacity : 16384;
+        char *bytes = realloc(packet->bytes, capacity);
+        if (!bytes) {
+            packet->failed = true;
+            return false;
+        }
+        packet->bytes = bytes;
+        packet->capacity = capacity;
+    }
+    if (!packet->used) {
+        packet->bytes[packet->used++] = PTERM_START;
+        packet->crc = UINT32_MAX;
+        packet_data(packet, (const char *)&packet->sequence, 1);
+    }
+    char length[2];
+    write_le16(length, (uint16_t)size | (raw ? PTERM_RAW : 0));
+    packet_data(packet, length, sizeof length);
+    packet_data(packet, data, size);
+    return true;
+}
+
+static int packet_reply(const struct pit417_pterm *link)
+{
+    unsigned sequence = link->packet->sequence;
+    uint32_t start = now(link), wait = PIT417_PTERM_WAIT_MS;
+    if (link->queued_ms)
+        wait += link->queued_ms(link->packet->used);
+    int previous = -1;
+    for (;;) {
+        uint32_t elapsed = now(link) - start;
+        if (elapsed >= wait)
+            return -1;
+        int byte = link->read_byte(link->context, wait - elapsed);
+        if (byte < 0)
+            return -1;
+        if (byte == previous && (byte == packet_ack[sequence] || byte == packet_nak[sequence]))
+            return byte;
+        previous = byte;
+    }
+}
+
+bool pit417_pterm_flush(const struct pit417_pterm *link)
+{
+    struct pit417_pterm_packet *packet = link->packet;
+    if (!packet)
+        return true;
+    if (packet->failed || !packet->used)
+        return !packet->failed;
+
+    char crc[4];
+    write_le32(crc, ~packet->crc);
+    for (size_t i = 0; i < sizeof crc; ++i)
+        packet_octet(packet, (uint8_t)crc[i]);
+    packet->bytes[packet->used++] = PTERM_END;
+    for (unsigned attempt = 0; attempt < PTERM_RETRY_LIMIT; ++attempt) {
+        if (!link->write_bytes(link->context, packet->bytes, packet->used))
+            break;
+        if (packet_reply(link) == packet_ack[packet->sequence]) {
+            packet->sequence ^= 1;
+            packet->used = 0;
+            return true;
+        }
+    }
+    packet->failed = true;
+    return false;
+}
+
+bool pit417_pterm_raw(const struct pit417_pterm *link, const char *data, size_t size)
+{
+    return link->packet ? append_entry(link->packet, data, size, true)
+        : link->write_bytes(link->context, data, size);
 }
 
 static bool find_byte(const struct pit417_pterm *link, int marker)
@@ -120,6 +244,8 @@ static bool retire_frame(const struct pit417_pterm *link)
 
 bool pit417_pterm_drain(const struct pit417_pterm *link)
 {
+    if (link->packet)
+        return pit417_pterm_flush(link);
     struct pit417_pterm_window *window = link->window;
     if (!window)
         return true;
@@ -173,6 +299,8 @@ static bool send_record(const struct pit417_pterm *link, const char *data, size_
 
 bool pit417_pterm_send(const struct pit417_pterm *link, const char *data, size_t size)
 {
+    if (link->packet)
+        return append_entry(link->packet, data, size, false);
     return send_record(link, data, size, NULL);
 }
 
@@ -211,6 +339,8 @@ bool pit417_pterm_send_string(const struct pit417_pterm *link, const char *data)
 bool pit417_pterm_announce_byte(const struct pit417_pterm *link, uint8_t value)
 {
     const char prefix = PIT417_PTERM_PREFIX;
+    if (link->packet)
+        return pit417_pterm_raw(link, &prefix, 1) && pit417_pterm_send_byte(link, value);
     return pit417_pterm_drain(link) && link->write_bytes(link->context, &prefix, 1)
         && pit417_pterm_send_byte(link, value) && pit417_pterm_drain(link);
 }
@@ -220,6 +350,8 @@ int pit417_pterm_timeout_key(const struct pit417_pterm *link, uint8_t value)
     int key = pit417_pterm_poll_key(link, 0);
     if (key)
         return key;
+    if (link->packet)
+        return pit417_pterm_announce_byte(link, value) && pit417_pterm_flush(link) ? 0 : -1;
     const char prefix = PIT417_PTERM_PREFIX, data = (char)value;
     if (!link->write_bytes(link->context, &prefix, 1) || !send_record(link, &data, 1, &key))
         return -1;
@@ -229,7 +361,7 @@ int pit417_pterm_timeout_key(const struct pit417_pterm *link, uint8_t value)
 bool pit417_pterm_event(const struct pit417_pterm *link, uint8_t event)
 {
     return pit417_pterm_announce_byte(link, 0x06) && pit417_pterm_send_byte(link, event)
-        && pit417_pterm_drain(link);
+        && (link->packet || pit417_pterm_drain(link));
 }
 
 bool pit417_pterm_receive(const struct pit417_pterm *link, char *data,
@@ -287,6 +419,9 @@ static int read_key(const struct pit417_pterm *link, bool *raw, uint32_t wait_ms
         int key = link->read_byte(link->context, link->poll_local_key ? 0 : remaining);
         if (key < 0 && link->poll_local_key) {
             int local = link->poll_local_key(link->context, raw);
+            /* The operator or clock may have issued an event during the poll. */
+            if (!pit417_pterm_flush(link))
+                return -1;
             if (local) {
                 if (local > 0 && link->key_activity)
                     link->key_activity(link->context);
@@ -334,7 +469,7 @@ bool pit417_pterm_text_key(const struct pit417_pterm *link, int key)
 {
     if (key >= 0x20 && key <= 0x7e)
         return true;
-    if (!link || link->version != PTERM_LATIN_VERSION)
+    if (!link || link->version != PTERM_PACKET_VERSION)
         return false;
     /* CP437 Latin letters, including AE and sharp S. Keep Greek and
      * symbols out regardless of the host locale. */
@@ -399,9 +534,14 @@ enum pit417_pterm_activation pit417_pterm_activate(struct pit417_pterm *link)
         uint16_t version = read_le16(word);
         if (previous && version >= previous)
             return PIT417_PTERM_FAILED;
-        if (version == PTERM_BASE_VERSION || version == PTERM_LATIN_VERSION) {
+        if (version == PTERM_BASE_VERSION || version == PTERM_PACKET_VERSION) {
             if (!pit417_pterm_send_byte(link, 'Y'))
                 return PIT417_PTERM_FAILED;
+            if (version == PTERM_PACKET_VERSION) {
+                link->packet = calloc(1, sizeof *link->packet);
+                if (!link->packet)
+                    return PIT417_PTERM_FAILED;
+            }
             link->version = version;
             return PIT417_PTERM_ACTIVE;
         }
@@ -410,5 +550,14 @@ enum pit417_pterm_activation pit417_pterm_activate(struct pit417_pterm *link)
         if (version <= PTERM_BASE_VERSION)
             return PIT417_PTERM_REJECTED;
         previous = version;
+    }
+}
+
+void pit417_pterm_close(struct pit417_pterm *link)
+{
+    if (link->packet) {
+        free(link->packet->bytes);
+        free(link->packet);
+        link->packet = NULL;
     }
 }

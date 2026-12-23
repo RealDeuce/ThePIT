@@ -4,6 +4,7 @@
 #include <stdbool.h>
 
 void PLAY_SONG(int num);
+const char *pit_song_sequence(unsigned track);
 void pit_play_ega_song(unsigned track);
 void pit_play_song(unsigned track, bool local, bool original_timing);
 

@@ -236,7 +236,7 @@ static int pterm_theft_stop(struct session *session, unsigned target)
 {
     const struct pit417_pterm *link = session->pterm;
     struct pit417_text *screen = &session->screen;
-    if (!pit417_pterm_send_byte(link, target))
+    if (!pit417_pterm_send_byte(link, target) || !pit417_pterm_flush(link))
         return -1;
     od_sleep(1500);
     if (!pit417_pterm_send_byte(link, 1))

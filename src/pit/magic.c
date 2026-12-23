@@ -70,6 +70,8 @@ static int pterm_item_key(const struct pit417_pterm *link, const char *choices, 
 {
     if (!timeout)
         return pit417_pterm_answer(link, choices);
+    if (!pit417_pterm_flush(link))
+        return -1;
     uint32_t started = pit417_ansi_session_milliseconds();
     for (;;) {
         uint32_t elapsed = pit417_ansi_session_milliseconds() - started;

@@ -1048,6 +1048,8 @@ static enum loot_choice loot_offer(struct arena *arena, enum pit417_catalog cate
     }
     if (link) {
         pit417_screen_cursor(screen, row, 76);
+        if (!pit417_pterm_flush(link))
+            return LOOT_FAILED;
         for (;;) {
             unsigned remain = loot_time(arena);
             int key = remain == OD_NO_TIMEOUT ? pit417_pterm_key(link, false)
@@ -1653,6 +1655,10 @@ static int read_attack_direction(struct arena *arena, tODMilliSec timeout)
             arena->aim = true;
             draw_arena(arena, false);
             arena->aim = false;
+        }
+        if (!pit417_pterm_flush(link)) {
+            arena->wire_failed = true;
+            return 0;
         }
         uint32_t started = pit417_ansi_session_milliseconds();
         for (;;) {
@@ -2867,6 +2873,8 @@ static enum pit417_live_result live_weapon(struct arena *arena, const struct pit
         draw_arena(arena, false);
         if (last)
             break;
+        if (arena->session->pterm && !pit417_pterm_flush(arena->session->pterm))
+            return LIVE_ERROR;
         result = live_wait_for_shot(match, record);
         if (result != LIVE_OK)
             return result;
@@ -3304,6 +3312,8 @@ static char live_defeat(struct arena *arena, const struct pit417_live *match, st
     if (published == LIVE_OK) {
         set_combat_message(arena, 62, "ENEMY IS TAKING YOUR STUFF...");
         draw_arena(arena, true);
+        if (link && !pit417_pterm_flush(link))
+            return 0;
         uint32_t start = pit417_ansi_session_milliseconds();
         for (;;) {
             od_kernel();
@@ -3411,6 +3421,9 @@ static char run_live_turns(struct arena *arena, const struct pit417_live *match)
     uint16_t previous = 0;
     uint32_t wait_started = pit417_ansi_session_milliseconds();
     for (;;) {
+        /* A duel can wait on the peer without polling the terminal. */
+        if (link && !pit417_pterm_flush(link))
+            return 0;
         od_kernel();
         if (!pit417_live_load(match, &record))
             return 0;

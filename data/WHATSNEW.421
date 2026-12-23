@@ -60,12 +60,13 @@ CHANGES MADE
                 Windows DOOR32.DLL driver still uses the old output
                 routine. The new timeout applies to DOOR32.SYS sockets.
 
-                Logon, shop lists and Arena battles are faster on
-                connections with long delays. On stream sockets,
-                including TCP and Telnet, PIT can send several records
-                before waiting for replies. Arena turn limits are
-                unchanged. Serial and /STDIO calls still wait for a
-                reply after each record.
+                With protocol 421, PIT sends a group of records in one
+                packet before waiting for a reply. This speeds up
+                logon, shop lists and Arena battles on serial, /STDIO,
+                TCP and Telnet calls. Arena turn limits are unchanged.
+                With 415, PIT can send several records ahead on stream
+                sockets. Serial and /STDIO still use one reply per
+                record with 415.
 
                 PIT now negotiates the protocol version before
                 signup. Terminals that support protocol 421 can send

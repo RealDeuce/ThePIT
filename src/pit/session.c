@@ -1155,13 +1155,23 @@ enum pit417_player_result pit417_save_session_player(struct session *session)
     return result;
 }
 
+static bool pterm_music(const struct pit417_pterm *link, unsigned track)
+{
+    if (link->packet) {
+        const char *song = pit_song_sequence(track);
+        return song && pit417_pterm_raw(link, song, strlen(song));
+    }
+    pit_play_song(track, false, true);
+    return true;
+}
+
 void pit417_ansi_music(const struct session *session, unsigned track)
 {
     const char *player = session->player.bytes;
     if (session->no_music || !player[PIT417_PROFILE_SOUND] || !player[PIT417_PROFILE_MUSIC])
         return;
     if (session->pterm) {
-        pit_play_song(track, false, true);
+        pterm_music(session->pterm, track);
         return;
     }
     if (!session->remote) {
@@ -1473,8 +1483,8 @@ static bool sign_up_pterm(struct session *session, const char *login, const stru
         return false;
     profile[PIT417_PROFILE_COLOR] = answer == 'Y';
     screen->monochrome = !profile[PIT417_PROFILE_COLOR];
-    if (!session->no_music)
-        pit_play_song(MUSIC_CHECK, false, true);
+    if (!session->no_music && !pterm_music(link, MUSIC_CHECK))
+        return false;
     clear_startup_screen(screen);
     if (!pit417_show_scene(screen, false, 9))
         return false;
@@ -3595,7 +3605,7 @@ static int service_pterm_operator(struct session *session, bool *raw)
             if (*raw && session->pterm_dialog && session->pterm_dialog != PTERM_SYSOP_CHAT)
                 return key;
             session->pterm_chat_local_key = session->pterm_dialog == PTERM_SYSOP_CHAT;
-            bool sent = *raw ? session->pterm->write_bytes(session, (const char *)&key, 1)
+            bool sent = *raw ? pit417_pterm_raw(session->pterm, (const char *)&key, 1)
                 : pit417_pterm_announce_byte(session->pterm, key);
             return sent ? key : -1;
         }
@@ -3706,7 +3716,7 @@ static void enable_pterm(struct session *session)
 {
     session->pterm_link.poll_local_key = poll_pterm_local_key;
     session->pterm_link.key_activity = record_pterm_activity;
-    if (pit417_pterm_reliable_stream())
+    if (!session->pterm_link.packet && pit417_pterm_reliable_stream())
         session->pterm_link.window = &session->pterm_window;
     session->pterm = &session->pterm_link;
     session->pterm_last_key = pit417_ansi_session_milliseconds();
@@ -4202,6 +4212,7 @@ int main(int argc, char **argv)
     if (session->game.file)
         fclose(session->game.file);
     bool used_pterm = session->pterm_handoff;
+    pit417_pterm_close(&session->pterm_link);
     free(session);
 
     if (opened) {

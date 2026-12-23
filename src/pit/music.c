@@ -176,26 +176,34 @@ LOC_PLAY(const char *data, bool original_timing, bool graphics)
 	}
 }
 
+/* The original 4.17 sequences use foreground playback. */
+static const char tracks[][sizeof "\033[MFO2C8C12C16C12MLD#16D16D16C16C16O1B16O2C8\016"] = {
+	"\033[MFMLO0G3A3\016",		/* MUSIC_HEALER */
+	"\033[MFO2F8A8O3C8O2A8F8C8F8\016",	/* MUSIC_CHECK */
+	"\033[MFO2A32\016",		/* MUSIC_FIRE */
+	"\033[MFO1C16\016",		/* MUSIC_HIT */
+	"\033[MFO3C16\016",		/* MUSIC_MISS */
+	"\033[MFO2G32O3D8O2G32O3D8\016",	/* MUSIC_FIGHT */
+	"\033[MFO2C8C12C16C12MLD#16D16D16C16C16O1B16O2C8\016", /* MUSIC_DEATH */
+	"\033[MFO0G32G#32G32G#32\016",	/* MUSIC_DOOM */
+	"\033[MFO3A32B32O4C32O3A32F32\016",	/* MUSIC_WIN */
+};
+
+const char *
+pit_song_sequence(unsigned track)
+{
+	return track < sizeof tracks / sizeof tracks[0] ? tracks[track] : NULL;
+}
+
 static void
 play_song(unsigned track, bool local, bool original_timing, bool graphics)
 {
-	/* The original 4.17 sequences use foreground playback. */
-	static const char tracks[][sizeof "\033[MFO2C8C12C16C12MLD#16D16D16C16C16O1B16O2C8\016"] = {
-		"\033[MFMLO0G3A3\016",		/* MUSIC_HEALER */
-		"\033[MFO2F8A8O3C8O2A8F8C8F8\016",	/* MUSIC_CHECK */
-		"\033[MFO2A32\016",		/* MUSIC_FIRE */
-		"\033[MFO1C16\016",		/* MUSIC_HIT */
-		"\033[MFO3C16\016",		/* MUSIC_MISS */
-		"\033[MFO2G32O3D8O2G32O3D8\016",	/* MUSIC_FIGHT */
-		"\033[MFO2C8C12C16C12MLD#16D16D16C16C16O1B16O2C8\016", /* MUSIC_DEATH */
-		"\033[MFO0G32G#32G32G#32\016",	/* MUSIC_DOOM */
-		"\033[MFO3A32B32O4C32O3A32F32\016",	/* MUSIC_WIN */
-	};
-	if (track >= sizeof tracks / sizeof tracks[0])
+	const char *song = pit_song_sequence(track);
+	if (!song)
 		return;
 
 	char sequence[sizeof tracks[0]];
-	memcpy(sequence, tracks[track], sizeof sequence);
+	memcpy(sequence, song, sizeof sequence);
 	if (!original_timing)
 		sequence[3] = 'B';
 	if (local)
