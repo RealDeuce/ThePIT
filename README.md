@@ -163,6 +163,12 @@ Run `control`, `pedit`, `pitedit`, and `pitbuild` while the door is offline.
 Run `pbull /ANSI PIT10.ANS` to generate an ANSI Top 10 bulletin. The door
 and utilities have the `.EXE` suffix on DOS and Windows.
 
+In CONTROL, choose **Edit Pit Configuration** and open **Door File Settings**.
+Set **BBS Door File Type** to match the file your BBS supplies for each
+configuration. For `DOORDROP.INI` and `BBSDEV.DRP`, the BBS must supply the
+absolute file path in `DOORDROP_INI` and `BBSDEV_DRP`, respectively. CONTROL
+shows the variable name and PIT ignores `/PATH` for these formats.
+
 ## Synchronet
 
 Install the native build into Synchronet's `xtrn/pit` directory. New native
@@ -188,11 +194,9 @@ The recipe requires Synchronet's Untranslated I/O mode so PTERM frames pass
 through intact. Builds with that mode but without `BBSDEV.DRP` use
 `DOOR32.SYS` with CP437 input and output.
 
-In `control`, choose **Edit Pit Configuration** and open **Door File Settings**.
-Set **BBS Door File Type** to match SCFG in each configuration you use.
-Select `BBSDEV.DRP` for the full path supplied by Synchronet in `BBSDEV_DRP`
-or `DOOR32.SYS` for the node directory supplied by `/PATH`. Existing
-installations using either format must change the default `DOOR.SYS` setting.
+In CONTROL, change the default `DOOR.SYS` setting to match SCFG. Synchronet
+supplies the full path to `BBSDEV.DRP` in `BBSDEV_DRP`. For `DOOR32.SYS`,
+the recipe passes the node directory in `/PATH`.
 
 If you already registered The PIT with `DOOR32.SYS` on a Synchronet version
 that supports `BBSDEV.DRP`, change the door's **BBS Drop File Type** to

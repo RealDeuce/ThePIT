@@ -17,8 +17,18 @@
 
 const char *const pit417_door_files[PIT417_DROP_COUNT] = {
     "DOOR.SYS", "CALLINFO.BBS", "PCBOARD.SYS", "DORINFO#.DEF", "DORINFO1.DEF",
-    "SFDOORS.DAT", "GTUSER.BBS", "CHAIN.TXT", "CHAIN###.TXT", "DOOR32.SYS", "BBSDEV.DRP"
+    "SFDOORS.DAT", "GTUSER.BBS", "CHAIN.TXT", "CHAIN###.TXT", "DOOR32.SYS", "BBSDEV.DRP",
+    "DOORDROP.INI"
 };
+
+const char *pit417_drop_env(unsigned type)
+{
+    switch (type) {
+    case PIT417_BBSDEV: return "BBSDEV_DRP";
+    case PIT417_DOORDROP: return "DOORDROP_INI";
+    default: return NULL;
+    }
+}
 
 static bool invalid(const char **error, const char *message)
 {

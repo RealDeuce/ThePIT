@@ -227,17 +227,20 @@ static int choose_door_file(struct pit417_editor *ui, int current)
     pit417_editor_screen *parent = pit417_editor_save_screen(ui);
     pit417_editor_scene(ui, menu.scene);
 
-    /* The original CONTROL.TLF has nine rows. Move its divider and key
-     * legend down two rows and use the last entry as a template. */
-    pit417_text_box(&ui->text, PIT_EDITOR_PAGE, 19, 18, 21, 63, 3, true, 0x4c);
+    /* Move the divider and key legend below the extra choices, then use
+     * the last of CONTROL.TLF's nine original entries as a template. */
+    int footer = menu.row + menu.count;
+    pit417_text_box(&ui->text, PIT_EDITOR_PAGE, 19, 18, footer + 2, 63, 3, true, 0x4c);
     struct pit417_cell (*page)[PIT417_COLUMNS] = ui->text.pages[PIT_EDITOR_PAGE];
     const size_t width = (63 - 18 + 1) * sizeof(struct pit417_cell);
+    for (int i = 0; i < 2; ++i)
+        memcpy(&page[footer + i - 1][18 - 1], &page[17 + i - 1][18 - 1], width);
+    static const char *const labels[] = {"DOOR32", "BBSDEV", "DOORDROP"};
     for (int type = PIT417_DOOR32; type < PIT417_DROP_COUNT; ++type) {
         int row = menu.row + type;
         struct pit417_cell *entry = &page[row - 1][18 - 1];
-        memcpy(&page[row + 2 - 1][18 - 1], entry, width);
         memcpy(entry, &page[16 - 1][18 - 1], width);
-        pit417_editor_field(ui, row, 20, 14, type == PIT417_DOOR32 ? "DOOR32" : "BBSDEV", 0x43);
+        pit417_editor_field(ui, row, 20, 14, labels[type - PIT417_DOOR32], 0x43);
         pit417_editor_field(ui, row, 47, 12, pit417_door_files[type], PIT_EDITOR_RED);
     }
     int selected = pit417_editor_selection(ui, &menu, current);
@@ -255,10 +258,13 @@ static void door_settings(struct control *app)
         pit417_editor_scene(&app->ui, menu.scene);
         unsigned current = byte_at(app, DROP_TYPE);
         pit417_editor_field(&app->ui, 12, 43, 21, LABEL(pit417_door_files, current), PIT_EDITOR_CYAN);
-        menu.count = current == PIT417_BBSDEV ? 1 : 2;
-        if (current == PIT417_BBSDEV)
-            pit417_editor_field(&app->ui, 13, 43, 21, "Set by BBSDEV_DRP", PIT_EDITOR_CYAN);
-        else
+        const char *env = pit417_drop_env(current);
+        menu.count = env ? 1 : 2;
+        if (env) {
+            char label[22];
+            snprintf(label, sizeof label, "Set by %s", env);
+            pit417_editor_field(&app->ui, 13, 43, 21, label, PIT_EDITOR_CYAN);
+        } else
             fixed_field(app, 13, 43, 21, DROP_PATH, 51, PIT_EDITOR_CYAN);
         int key = pit417_editor_menu_key(&app->ui, &menu, selected);
         if (key == PIT_EDITOR_ESC)

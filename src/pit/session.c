@@ -321,24 +321,21 @@ static bool local_display_uses_tty(void)
 
 static const unsigned drop_formats[PIT417_DROP_COUNT] = {
     DOORSYS_GAP, CALLINFO, CUSTOM, DORINFO1, DORINFO1, SFDOORSDAT,
-    CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP
+    CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP, DOORDROPINI
 };
 
 static bool select_drop_file(const struct pit417_config *config, const struct options *options)
 {
-    /* OpenDoors checks BBSDEV_DRP before even its local mode override. */
-    const char *bbsdev = getenv("BBSDEV_DRP");
-    if (options->mode == LAUNCH_BBS && config->drop_type == PIT417_BBSDEV) {
-        if (bbsdev && *bbsdev)
-            return true;
-        fputs("BBSDEV.DRP requires the BBS to set BBSDEV_DRP.\n", stderr);
-        return false;
-    }
-    if (bbsdev) {
+    /* OpenDoors checks BBSDEV_DRP before local mode and DOORDROP_INI
+     * before directory searches. Only expose the selected launcher path. */
+    for (unsigned type = 0; type < PIT417_DROP_COUNT; ++type) {
+        const char *env = pit417_drop_env(type);
+        if (!env || (options->mode == LAUNCH_BBS && type == config->drop_type) || !getenv(env))
+            continue;
 #ifdef ODPLAT_WIN32
-        if (_putenv("BBSDEV_DRP=") != 0)
+        if (_putenv_s(env, "") != 0)
 #else
-        if (unsetenv("BBSDEV_DRP") != 0)
+        if (unsetenv(env) != 0)
 #endif
             return false;
     }
@@ -346,6 +343,15 @@ static bool select_drop_file(const struct pit417_config *config, const struct op
         return true;
     if (config->drop_type >= PIT417_DROP_COUNT)
         return false;
+
+    const char *env = pit417_drop_env(config->drop_type);
+    if (env) {
+        const char *path = getenv(env);
+        if (path && *path)
+            return true;
+        fprintf(stderr, "%s requires the BBS to set %s.\n", pit417_door_files[config->drop_type], env);
+        return false;
+    }
 
     char path[sizeof od_control.info_path];
     if (!expand_drop_path(path, sizeof path, config->drop_path, options->drop_path, config->node))

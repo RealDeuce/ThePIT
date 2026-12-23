@@ -105,8 +105,8 @@ CHANGES MADE
            ~~~~~~~~~~~~~~~
                 Players can now type accented letters in ANSI fields
                 such as their alias and attack phrase. OpenDoors 6.40
-                reads the terminal encoding from BBSDEV.DRP. On Unix,
-                PIT uses the locale for /STDIO and local terminal play.
+                reads the terminal encoding from BBSDEV.DRP or DOORDROP.INI.
+                On Unix, PIT uses the locale for /STDIO and local play.
 
                 PIT stores text in CP437 as before. On UTF-8 terminals,
                 characters outside CP437 are skipped.
@@ -124,5 +124,12 @@ CHANGES MADE
                 blocking I/O, it must restore that mode when PIT
                 returns. OpenDoors restores the original TCP_NODELAY
                 setting on normal exit.
+
+        5) DOORDROP.INI
+           ~~~~~~~~~~~~
+                If your BBS supplies DOORDROP.INI, select it under Door
+                File Settings in CONTROL. The BBS must set DOORDROP_INI
+                to the absolute path of the file. PIT ignores /PATH for
+                this format, just as it does for BBSDEV.DRP.
 
 

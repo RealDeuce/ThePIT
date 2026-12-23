@@ -375,18 +375,18 @@
 
         A. BBS Door File Type
            ~~~~~~~~~~~~~~~~~~
-                You can select which BBS door file your BBS system passes its
-                user information through. We currently support 11 different
-                door file types.
+                Select the file your BBS uses to pass caller information.
+                For BBSDEV.DRP, the BBS must set BBSDEV_DRP to the
+                absolute path of the file. For DOORDROP.INI, the BBS
+                must supply the absolute path in DOORDROP_INI.
 
         B. Path To Door File Type
            ~~~~~~~~~~~~~~~~~~~~~~
-                You select this option to tell the game where your BBS door
-                file (i.e. DOOR.SYS) is located. There are also several
-                parameters available (%P, %N, and %Z) to make setting this
-                easier for multiline BBS's. By passing specific codes on THE
-                PIT's command line, you can take advantage of these
-                parameters.
+                For BBSDEV.DRP and DOORDROP.INI, CONTROL displays the
+                environment variable that supplies the path. For other
+                formats, enter the directory containing the door file.
+                For multiline systems, use %P, %N and %Z to build the
+                directory name from the command line parameters.
 
                 %P : This parameter is replaced by a path that is passed to
                      THE PIT at run time. This is done by a command line

@@ -12,7 +12,8 @@ import sys
 import tempfile
 
 
-DROP_TYPES = {"door.sys": 0, "door32.sys": 9, "BBSDEV.DRP": 10}
+DROP_TYPES = {"door.sys": 0, "door32.sys": 9, "BBSDEV.DRP": 10, "DOORDROP.INI": 11}
+DROP_ENV = {"BBSDEV.DRP": "BBSDEV_DRP", "DOORDROP.INI": "DOORDROP_INI"}
 
 # Keep socket tests off the desktop unless a display was explicitly selected.
 os.environ.setdefault("OPENDOORS_LOCAL_DISPLAY", "off")
@@ -39,14 +40,23 @@ def select_drop(directory, name):
     path.write_bytes(config)
 
 
+def launcher_env(directory):
+    env = os.environ.copy()
+    for filename, variable in DROP_ENV.items():
+        env[variable] = str(directory / filename)
+    return env
+
+
 def check_missing_drop(directory, name):
     select_drop(directory, name)
-    env = os.environ.copy()
-    env.pop("BBSDEV_DRP", None)
-    # The other file in the game directory must not be used as a fallback.
+    # Leave competing launcher paths set to catch unintended fallback.
+    env = launcher_env(directory)
+    if name in DROP_ENV:
+        del env[DROP_ENV[name]]
     result = subprocess.run([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
                             env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
-    if result.returncode != 1 or name.encode().upper() not in result.stderr.upper():
+    expected = DROP_ENV.get(name, name).upper().encode()
+    if result.returncode != 1 or expected not in result.stderr.upper():
         raise AssertionError(f"Expected a missing {name} error, got {result.stderr!r}")
 
 
@@ -73,6 +83,12 @@ def call(directory, seconds, name, sockets=None):
         elif name == "door32.sys":
             fields = ["2", handle, "38400", "Test BBS", "1", "Player", "Player",
                       "20", "60", "1", "1"]
+        elif name == "DOORDROP.INI":
+            fields = ["FILE_TIME=2026-01-01T00:00:00Z", "SYS_SOFTWARE=Fixture",
+                      "SYS_NAME=Test BBS", "SYS_OP=Operator", "SYS_NODE_NUM=1",
+                      "COMM_TYPE=socket", "COMM_HANDLE=" + handle, "COMM_CHARSET=UTF-8",
+                      "USER_ALIAS=Player", "USER_NUMBER=1", "USER_KEY=Player",
+                      "TERM_TYPE=ansi", "TERM_COLS=80", "TERM_ROWS=24"]
         else:
             fields = ["1.0", "socket", handle, "Player", "1", "80", "24",
                       "Y", "N", "2.0", deadline, "UTF-8", "und", "Test BBS", "Test",
@@ -80,8 +96,7 @@ def call(directory, seconds, name, sockets=None):
         drop.write_bytes(("\r\n".join(fields) + "\r\n").encode())
         peer.settimeout(15)
         with subprocess.Popen([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
-                              env=dict(os.environ, BBSDEV_DRP=str(directory / "BBSDEV.DRP"),
-                                       OPENDOORS_TELNET_BINARY="BOTH"),
+                              env=dict(launcher_env(directory), OPENDOORS_TELNET_BINARY="BOTH"),
                               stdin=subprocess.DEVNULL, pass_fds=(door.fileno(),)) as game:
             door.close()
             try:
@@ -289,6 +304,9 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
         play(directory, 0, name=name)
         (directory / name).unlink()
         check_missing_drop(directory, name)
+    play(directory, 0, name="DOORDROP.INI")
+    # Neither launcher format may use a file in /PATH without its variable.
+    check_missing_drop(directory, "DOORDROP.INI")
     check_missing_drop(directory, "BBSDEV.DRP")
 
     # Stock daily allowance is 60 minutes. A deadline within the next
