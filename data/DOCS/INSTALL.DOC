@@ -25,7 +25,7 @@
 
 
 
-                        HOW TO INSTALL THE PIT v4.20
+                        HOW TO INSTALL THE PIT v4.21
                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                          Written by James R. Berry
 
@@ -374,7 +374,7 @@ I. WWIV (CHAIN.TXT):
 
         Do a CHAINEDIT and place the following into it:
 
-                A. Description  : THE PIT v4.20
+                A. Description  : THE PIT v4.21
                 B. Filename     : RUNPIT %1   <--- Corresponds to RUNPIT.BAT
                 C. SL           :
                 D. AR           :

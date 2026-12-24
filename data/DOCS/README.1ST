@@ -1,20 +1,20 @@
 
 
-THE PIT v4.20 - README.1ST
+THE PIT v4.21 - README.1ST
 
-You now have THE PIT v4.20.
+You now have THE PIT v4.21.
 
 The INSTALL.DOC gives you details on how to install THE PIT. Or if you are
 thoroughly familiar with the setup of this game, just unzip the files into
 an empty directory, enter CONTROL and set your system up as you see fit.
 
-If you are upgrading from v4.17, v4.18 or v4.19, see the WHATSNEW files.
+If you are upgrading from v4.17 through v4.20, see the WHATSNEW files.
 
 CONTENTS OF ARCHIVE
 ~~~~~~~~~~~~~~~~~~~
 On Unix systems use lower case program names and omit the .EXE extension.
 
-PIT.EXE                 - THE PIT v4.20 online game
+PIT.EXE                 - THE PIT v4.21 online game
 CONTROL.EXE             - PIT Control Station
 PEDIT.EXE               - Player Editor
 PITEDIT.EXE             - PIT Game Editor
@@ -29,6 +29,7 @@ FILE_ID.DIZ             - Description of THE PIT for your BBS file listing
 WHATSNEW.418            - Changes and upgrade procedure for v4.18
 WHATSNEW.419            - Changes and upgrade procedure for v4.19
 WHATSNEW.420            - Changes and upgrade procedure for v4.20
+WHATSNEW.421            - Changes and upgrade procedure for v4.21
 LICENSE.DOC             - Software License
 COPYING                 - GNU General Public License
 THIRDPAR.TXT            - Third party notices
@@ -47,7 +48,6 @@ PEDIT.TLF               - Player Editor screens
 PITEDIT.TLF             - Game Editor screens
 PITEDIT.DFX             - Game Editor definitions
 PITMSL.ADF              - ANSI projectiles
-
 
 
 
@@ -96,7 +96,7 @@ GAME                    - PIT Editable Game Files
 
 DOCS                    - Complete documentation
         README.1ST      - You are reading it.
-        INSTALL.DOC     - Documentation on how to install THE PIT v4.20
+        INSTALL.DOC     - Documentation on how to install THE PIT v4.21
         SYSOP.DOC       - Sysop's Manual
         PLAYER.DOC      - Player's Manual
         HINTS.DOC       - Hints for the Sysop
