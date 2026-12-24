@@ -27,8 +27,8 @@ license terms and copyright notices. See [THIRDPAR.TXT](THIRDPAR.TXT).
 Tagged releases include ready-to-extract game directories for Windows
 (x86 and x64), macOS (Intel and Apple Silicon), and 32-bit DOS. The DOS ZIP
 includes `DOS4GW.EXE` in the game directory.
-The corresponding `pit-source.zip` includes The PIT and its pinned
-OpenDoors source. Use it to build for other platforms with the instructions
+The corresponding `pit-source.zip` includes source for The PIT and
+OpenDoors. Use it to build for other platforms with the instructions
 below.
 
 ## History
@@ -53,12 +53,13 @@ and named Stephen Hurd as the contact for the game.
 
 ## OpenDoors dependency
 
-CMake uses Git and FetchContent to fetch and build the pinned OpenDoors
-6.4.0 revision with the same toolchain as PIT. Keep a separate build
-directory for each target. To configure offline, add
-`-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors` and point it at a
-checkout of [the pinned revision](https://github.com/RealDeuce/OpenDoors/tree/d68c67177ce373725c4327507be25a506d7bf8e4).
-The release source ZIP includes that source tree in `opendoors/`.
+CMake downloads the [OpenDoors 6.40 source archive](https://github.com/RealDeuce/OpenDoors/releases/download/v6.4.0/OpenDoors-6.4.0-src.tar.gz),
+verifies its SHA-256 checksum and builds it with the same toolchain as PIT.
+Keep a separate build directory for each target.
+
+To configure offline, add `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors-6.4.0`
+to the CMake command and point it at the extracted source directory.
+If you unpacked `pit-source.zip`, use the included `opendoors/` directory.
 
 ## FreeBSD and Linux
 

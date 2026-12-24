@@ -70,13 +70,13 @@ jobs:
           cd build/install
           printf '%s\r\n' '${{ matrix.name }} binary distribution.' >> FILE_ID.DIZ
           cmake -E tar cf ../pit-${{ matrix.package }}.zip --format=zip .
-      - name: ZIP the tagged source and pinned OpenDoors
+      - name: Package PIT and OpenDoors sources
         if: github.event_name == 'push' && github.ref_type == 'tag' && matrix.package == 'source'
         shell: bash
         run: |
           mkdir -p build/source/pit-source/opendoors
           git archive HEAD | tar -xf - -C build/source/pit-source
-          git -C build/pit/_deps/opendoors-src archive HEAD | tar -xf - -C build/source/pit-source/opendoors
+          cp -R build/pit/_deps/opendoors-src/. build/source/pit-source/opendoors/
           cd build/source
           cp pit-source/data/FILE_ID.DIZ .
           printf '%s\r\n' 'Source for DOS, Windows, macOS and Unix.' >> FILE_ID.DIZ

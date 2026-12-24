@@ -220,7 +220,7 @@ bool pit417_editor_edit_line(struct pit417_editor *app, int row, int col, char *
 static void ODCALLBACK before_exit(void)
 {
 #ifdef ODPLAT_NIX
-    /* The pinned SDK restores a placeholder baud before calling this hook. */
+    /* OpenDoors 6.40 restores a placeholder baud before calling this hook. */
     if (od_control.od_force_local && od_control.od_com_method == 0)
         od_control.baud = 0;
 #endif
