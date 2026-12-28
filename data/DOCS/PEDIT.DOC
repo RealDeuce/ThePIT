@@ -23,7 +23,7 @@
 
 
 
-                       THE PIT v4.21 - PLAYER EDITOR
+                       THE PIT v4.22 - PLAYER EDITOR
                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
                                SYSOP'S MANUAL
@@ -269,27 +269,27 @@
 
  4. Level
     ~~~~~
-        A player's level of skill can be edited to any number from 1 to 499.
-        Editing this value may affect the value of the SCORE and the TOTAL
-        HEALTH of the player.
+        Enter a level from 1 to 499. PEDIT sets the player's SCORE to
+        the lowest score for that level and sets TOTAL HEALTH to ten
+        times the level.
 
  5. Score
     ~~~~~
-        A player's score can effect their level and health. The number has
-        its effect based on a chart listed below. The score can range from 0
-        to 49,063,999.
+        Enter a score from 0 to 49,063,999. PEDIT sets the player's
+        level according to the chart below and adjusts health as it
+        does when you edit the level.
 
                          LEVEL                SCORE
                         ~~~~~~~~        ~~~~~~~~~~~~~~~~
-                        1                    0 -     249
-                        2                  250 -     499
-                        3                  500 -     999
-                        4                1,000 -   1,999
-                        5                2,000 -   3,999
-                        6                4,000 -   7,999
-                        7                8,000 -  15,999
-                        8               16,000 -  31,999
-                        9               32,000 -  63,999
+                        1                    0 -     250
+                        2                  251 -     500
+                        3                  501 -   1,000
+                        4                1,001 -   2,000
+                        5                2,001 -   4,000
+                        6                4,001 -   8,000
+                        7                8,001 -  16,000
+                        8               16,001 -  32,000
+                        9               32,001 -  63,999
                         10              64,000 - 163,999
                         +1 Level        +100,000
 

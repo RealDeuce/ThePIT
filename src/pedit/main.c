@@ -177,12 +177,13 @@ static bool edit_number(struct pedit *app, int row, int column, int width, uint3
     return true;
 }
 
-static uint32_t level_score(unsigned level)
+static uint32_t minimum_score(unsigned level)
 {
     if (level <= 1)
         return 0;
-    if (level <= 10)
-        return UINT32_C(250) << (level - 2);
+    /* DOS PIT and PTERM require one point past each threshold below level 10. */
+    if (level < 10)
+        return (UINT32_C(250) << (level - 2)) + 1;
     return 64000 + (level - 10) * UINT32_C(100000);
 }
 
@@ -194,17 +195,17 @@ static void edit_level(struct pedit *app, char *p, bool score_edit)
     unsigned level = 1;
     uint32_t score;
     if (score_edit) {
-        uint32_t cap = level_score(MAX_LEVEL + 1) - 1;
+        uint32_t cap = minimum_score(MAX_LEVEL + 1) - 1;
         if (entered > cap)
             return;
         score = entered;
-        while (level < MAX_LEVEL && score >= level_score(level + 1))
+        while (level < MAX_LEVEL && score >= minimum_score(level + 1))
             ++level;
     } else {
         if (entered < 1 || entered > MAX_LEVEL)
             return;
         level = (unsigned)entered;
-        score = level_score(level);
+        score = minimum_score(level);
     }
     unsigned total = level * 10;
     write_le32(p + PIT417_PROFILE_SCORE, score);
