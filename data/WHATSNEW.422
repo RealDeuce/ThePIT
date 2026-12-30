@@ -75,4 +75,24 @@ CHANGES MADE
                 switch. A different alias can select a different
                 saved player or start a new one.
 
+        3) BBS SESSIONS
+           ~~~~~~~~~~~~
+                PIT checks the selected door file before starting the
+                session. If the file is missing or invalid, PIT reports
+                the error instead of searching for another format.
+                Expanded door file paths can now exceed 59 characters.
+                The size of the path field in CONTROL is unchanged.
+
+                PIT uses ANSI during play and preserves the BBS caller's
+                graphics setting when updating the door file.
+
+                The countdown now includes partial minutes in a BBS
+                deadline. For example, with 70 seconds left the menu
+                shows 00:01:10. PIT Terminal receives the same limit
+                through its existing time field.
+
+                PIT distinguishes a lost connection from inactivity,
+                a time limit or a Sysop disconnect when saving the
+                player's hangup flag.
+
 

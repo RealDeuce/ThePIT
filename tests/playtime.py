@@ -56,15 +56,18 @@ def check_missing_drop(directory, name):
     env = launcher_env(directory)
     if name in DROP_ENV:
         del env[DROP_ENV[name]]
+    expect_drop_error(directory, env, DROP_ENV.get(name, name))
+
+
+def expect_drop_error(directory, env, expected):
     result = subprocess.run([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
                             env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=5)
-    expected = DROP_ENV.get(name, name).upper().encode()
-    if result.returncode != 1 or expected not in result.stderr.upper():
-        raise AssertionError(f"Expected a missing {name} error, got {result.stderr!r}")
+    if result.returncode != 1 or expected.upper().encode() not in result.stderr.upper():
+        raise AssertionError(f"Expected a {expected} error, got {result.stderr!r}")
 
 
 @contextmanager
-def call(directory, seconds, name, sockets=None, *, wildcat=False):
+def call(directory, seconds, name, sockets=None, *, wildcat=False, drop_dir=None):
     select_drop(directory, name, wildcat)
     deadline = ""
     if seconds:
@@ -76,7 +79,7 @@ def call(directory, seconds, name, sockets=None, *, wildcat=False):
         # present, including the environment variable OpenDoors checks first.
         for filename in DROP_TYPES:
             (directory / filename).write_bytes(b"")
-        drop = directory / name
+        drop = (drop_dir or directory) / name
         handle = str(door.fileno())
         if name == "door.sys":
             fields = ["COM0:SOCKET" + handle, "38400", "8", "1", "38400", "Y", "Y",
@@ -95,14 +98,14 @@ def call(directory, seconds, name, sockets=None, *, wildcat=False):
                       "SYS_NAME=Test BBS", "SYS_OP=Operator", "SYS_NODE_NUM=1",
                       "COMM_TYPE=socket", "COMM_HANDLE=" + handle, "COMM_CHARSET=UTF-8",
                       "USER_ALIAS=Player", "USER_NUMBER=1", "USER_KEY=Player",
-                      "TERM_TYPE=ansi", "TERM_COLS=80", "TERM_ROWS=24"]
+                      "TERM_TYPE=ansi", "TERM_COLS=80", "TERM_ROWS=24", "IDLE_LIMIT=2"]
         else:
             fields = ["1.0", "socket", handle, "Player", "1", "80", "24",
                       "Y", "N", "2.0", deadline, "UTF-8", "und", "Test BBS", "Test",
                       "Operator", "sysop", "1", "N"]
         drop.write_bytes(("\r\n".join(fields) + "\r\n").encode())
         peer.settimeout(15)
-        with subprocess.Popen([sys.argv[1], "/NODE=1", "/PATH=."], cwd=directory,
+        with subprocess.Popen([sys.argv[1], "/NODE=1", f"/PATH={drop_dir or '.'}"], cwd=directory,
                               env=dict(launcher_env(directory), OPENDOORS_TELNET_BINARY="BOTH"),
                               stdin=subprocess.DEVNULL, pass_fds=(door.fileno(),)) as game:
             door.close()
@@ -181,6 +184,10 @@ def play_packets(peer, game, stream, telnet=False):
     registration = read_packet(stream, 1, telnet)
     if len(registration) != 6 or registration[0][1][2:7] != b"Caf\x82\0":
         raise AssertionError("Missing 421 player registration or accented alias")
+    raw, countdown = registration[1]
+    limit = 3600 if telnet else 70
+    if raw or len(countdown) != 4 or not limit - 5 <= int.from_bytes(countdown, "little") <= limit:
+        raise AssertionError(f"Unexpected 421 time record {countdown!r}")
     peer.sendall(ack1)
     key(ord("Y"))
     if len(read_packet(stream, 0, telnet)) != 6:
@@ -217,7 +224,9 @@ def check_pterm(directory):
         path = directory if version == legacy else directory.parent / ("packets-" + name)
         if version == packets:
             shutil.copytree(directory, path)
-        with door, call(path, 0, name, sockets=(caller, door.dup())) as (peer, game):
+        # Check a partial-minute BBS deadline in the existing 421 time record.
+        seconds = 70 if name == "BBSDEV.DRP" and version == packets else 0
+        with door, call(path, seconds, name, sockets=(caller, door.dup())) as (peer, game):
             expect(peer, b"\x1b[1;1H\x1b[1;1H")
             if not door.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY):
                 raise AssertionError(f"Nagle still enabled at the {name} ANSI prompt")
@@ -273,6 +282,14 @@ def check_pterm(directory):
                 raise AssertionError("Expected PIT to stop after three rejections")
 
 
+def check_long_path(directory):
+    drop_dir = directory / ("node-" + "x" * 65)
+    drop_dir.mkdir()
+    # The working directory also contains an invalid DOOR32.SYS.
+    with call(directory, 0, "door32.sys", drop_dir=drop_dir) as (peer, game):
+        expect(peer, b"<Space Bar>")
+
+
 def check_wildcat(directory):
     # Player already has a profile. The companion alias has none.
     companion = directory / "USERINFO.DAT"
@@ -287,6 +304,9 @@ def check_wildcat(directory):
         expect(peer, b"<Space Bar>")
         peer.sendall(b" ")
         expect(peer, b"COLOR MONITOR")
+    # Reject a malformed companion before adopting the saved socket.
+    companion.write_bytes(b"invalid\r\n")
+    expect_drop_error(directory, launcher_env(directory), "USERINFO.DAT")
     companion.unlink()
 
 
@@ -333,18 +353,24 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
     return int.from_bytes(record[0xc9:0xcb], "little")  # PIT417_PROFILE_MINUTES
 
 
-def check_disconnect(directory):
-    with call(directory, 0, "BBSDEV.DRP") as (peer, game):
+def check_forced_exit(directory, disconnect):
+    name = "BBSDEV.DRP" if disconnect else "DOORDROP.INI"
+    with call(directory, 0, name) as (peer, game):
         expect(peer, b"<Space Bar>")
         peer.sendall(b" ")
         expect(peer, b"FAST LOGON")
         peer.sendall(b"y")
         expect(peer, b"<?>Menu?")
-        peer.close()
-        if game.wait(timeout=5) != 1:
-            raise AssertionError("Expected carrier loss")
-    if not (directory / "PLAYER.DAT").read_bytes()[0xdb]:
-        raise AssertionError("Missing caller hangup in saved profile")
+        if disconnect:
+            peer.close()
+        else:
+            departure = expect(peer, b"RETURNING YOU TO THE SYSTEM")
+            if b"THE GAME TIMED OUT" not in departure:
+                raise AssertionError("Missing inactivity notice")
+        if game.wait(timeout=5) != (1 if disconnect else 4):
+            raise AssertionError("Wrong exit status for carrier loss or inactivity")
+    if bool((directory / "PLAYER.DAT").read_bytes()[0xdb]) != disconnect:
+        raise AssertionError("Only carrier loss should set the hangup flag")
 
 
 with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
@@ -354,6 +380,7 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
     if play(directory, 0) != 60:
         raise AssertionError("Expected 60 minutes after signup")
     check_wildcat(directory)
+    check_long_path(directory)
     for name in ("door.sys", "door32.sys"):
         play(directory, 0, name=name)
         (directory / name).unlink()
@@ -369,4 +396,5 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
         saved = play(directory, seconds, expire)
         if saved != expected:
             raise AssertionError(f"BBS limit {seconds}s: saved {saved}, expected {expected}")
-    check_disconnect(directory)
+    check_forced_exit(directory, disconnect=False)
+    check_forced_exit(directory, disconnect=True)

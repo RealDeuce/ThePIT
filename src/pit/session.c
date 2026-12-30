@@ -13,6 +13,7 @@
 #else
 #include "ODStat.h"
 #endif
+#include "dirwrap.h"
 #include "genwrap.h"
 #include "music.h"
 #include "packedio.h"
@@ -250,37 +251,19 @@ static bool load_legacy_drop(const struct pit417_config *config, FILE *file)
 }
 
 #ifdef ODPLAT_DOS32
-static long configured_serial_port(unsigned drop_type)
+static long configured_serial_port(const tODCaller *caller)
 {
-    static const unsigned port_line[] = {1, 29, 0, 4, 4, 6, 0, 21, 0};
-    if (od_control.od_info_type == CUSTOM)
+    if (!caller)
         return od_control.port + 1;
-    if (drop_type == PIT417_WILDCAT)
-        drop_type = PIT417_DOOR_SYS;
-    if (drop_type >= sizeof port_line / sizeof port_line[0])
+    tODDropSource source;
+    if (!od_get_dropfile_source(caller, &source) || !source.port)
         return 0;
-    FILE *file = fopen(od_control.info_path, "r");
-    if (!file)
-        return 0;
-    char text[128];
-    long port = 0;
-    for (unsigned line = 1; line <= port_line[drop_type]; ++line) {
-        if (!fgets(text, sizeof text, file) || (!strchr(text, '\n') && !feof(file)))
-            break;
-        if (line == port_line[drop_type]) {
-            const char *number = text;
-            if (drop_type != PIT417_SFDOORS && drop_type != PIT417_CHAIN) {
-                while (isspace((unsigned char)*number))
-                    ++number;
-                if (strnicmp(number, "COM", 3) != 0)
-                    break;
-                number += 3;
-            }
-            port = strtol(number, NULL, 10);
-        }
-    }
-    fclose(file);
-    return port;
+    const char *number = source.port;
+    while (isspace((unsigned char)*number))
+        ++number;
+    if (!strnicmp(number, "COM", 3))
+        number += 3;
+    return strtol(number, NULL, 10);
 }
 #endif
 
@@ -320,43 +303,58 @@ static bool local_display_uses_tty(void)
 }
 #endif
 
-static const unsigned drop_formats[PIT417_DROP_COUNT] = {
+static const INT drop_formats[PIT417_DROP_COUNT] = {
     DOORSYS_GAP, CALLINFO, CUSTOM, DORINFO1, DORINFO1, SFDOORSDAT,
     CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP, DOORDROPINI, DOORSYS_GAP
 };
 
-static bool select_drop_file(const struct pit417_config *config, const struct options *options)
+static bool absolute_drop_path(const char *path)
 {
-    /* Only expose the selected launcher path to OpenDoors. */
-    for (unsigned type = 0; type < PIT417_DROP_COUNT; ++type) {
-        const char *env = pit417_drop_env(type);
-        if (!env || (options->mode == LAUNCH_BBS && type == config->drop_type) || !getenv(env))
-            continue;
-#ifdef ODPLAT_WIN32
-        if (_putenv_s(env, "") != 0)
+#ifdef ODPLAT_NIX
+    return path[0] == '/';
 #else
-        if (unsetenv(env) != 0)
+    return (isalpha((unsigned char)path[0]) && path[1] == ':' && IS_PATH_DELIM(path[2]))
+        || (IS_PATH_DELIM(path[0]) && IS_PATH_DELIM(path[1]));
 #endif
-            return false;
-    }
-    if (options->mode != LAUNCH_BBS)
+}
+
+static bool inspect_drop(const char *path, INT format, const tODCaller **caller)
+{
+    INT mode = OD_DROP_READ;
+    if (format == DOORSYS_GAP) {
+        /* The exact DOOR.SYS filename admits GAP, Wildcat and DoorWay. */
+        mode = OD_DROP_DETECT;
+        format = NO_DOOR_FILE;
+    } else if (format == DOOR32SYS)
+        mode |= OD_DROP_ALLOW_BLANK_ACCOUNT;
+    INT reason;
+    const char *error = od_inspect_dropfile(path, mode, &format, 1, caller,
+        NULL, NULL, 0, &reason);
+    if (!error)
         return true;
+    fprintf(stderr, "%s: %s\n", path, reason ? strerror(reason) : error);
+    return false;
+}
+
+static bool select_drop_file(const struct pit417_config *config, const struct options *options,
+    const tODCaller **caller)
+{
     if (config->drop_type >= PIT417_DROP_COUNT)
         return false;
-
+    INT format = drop_formats[config->drop_type];
+    const char *name = pit417_door_files[config->drop_type];
     const char *env = pit417_drop_env(config->drop_type);
     if (env) {
         const char *path = getenv(env);
-        if (path && *path)
-            return true;
-        fprintf(stderr, "%s requires the BBS to set %s.\n", pit417_door_files[config->drop_type], env);
+        if (path && absolute_drop_path(path))
+            return inspect_drop(path, format, caller);
+        fprintf(stderr, "%s requires an absolute path in %s.\n", name, env);
         return false;
     }
 
-    char path[sizeof od_control.info_path];
+    char path[MAX_PATH + 1];
     if (!expand_drop_path(path, sizeof path, config->drop_path, options->drop_path, config->node))
         return false;
-    const char *name = pit417_door_files[config->drop_type];
     char numbered[16];
     if (config->drop_type == PIT417_DORINFO_NODE) {
         /* OpenDoors recognizes one node character, 0-9 or A-Z. */
@@ -369,36 +367,42 @@ static bool select_drop_file(const struct pit417_config *config, const struct op
         name = numbered;
     }
     size_t length = strlen(path);
-    const char *slash = length > 0 && path[length - 1] != '/' && path[length - 1] != '\\'
-        ? "/" : "";
-    if (length + strlen(slash) + strlen(name) >= sizeof od_control.info_path)
+    bool slash = length && path[length - 1] != '/' && path[length - 1] != '\\';
+    if (length + slash + strlen(name) >= sizeof path)
         return false;
-    snprintf(od_control.info_path, sizeof od_control.info_path, "%s%s%s", path, slash, name);
-
-    /* If the exact file is missing OpenDoors searches for other formats. */
-    bool legacy = drop_formats[config->drop_type] == CUSTOM;
+    if (slash)
+        path[length++] = '/';
+    char *filename = path + length;
+    strcpy(filename, name);
 #ifdef ODPLAT_NIX
-    char *filename = od_control.info_path + length + strlen(slash);
-    if (!legacy)
+    /* Preserve the original case preference for each reader. */
+    if (format != CUSTOM)
         strlwr(filename);
-#endif
-    FILE *file = fopen(od_control.info_path, "rb");
-#ifdef ODPLAT_NIX
-    if (!file && errno == ENOENT) {
-        if (legacy)
+    if (access(path, F_OK) != 0 && errno == ENOENT) {
+        if (format == CUSTOM)
             strlwr(filename);
         else
             strcpy(filename, name);
-        file = fopen(od_control.info_path, "rb");
     }
 #endif
+    if (format != CUSTOM)
+        return inspect_drop(path, format, caller);
+
+    /* BBSDEV_DRP precedes CUSTOM in ordinary OpenDoors startup. */
+    if (getenv("BBSDEV_DRP")) {
+#ifdef ODPLAT_WIN32
+        if (_putenv_s("BBSDEV_DRP", "") != 0)
+#else
+        if (unsetenv("BBSDEV_DRP") != 0)
+#endif
+            return false;
+    }
+    FILE *file = fopen(path, "rb");
     if (!file) {
-        perror(od_control.info_path);
+        perror(path);
         return false;
     }
-    if (legacy)
-        return load_legacy_drop(config, file);
-    return fclose(file) == 0;
+    return load_legacy_drop(config, file);
 }
 
 static bool init_door(const struct pit417_config *config, const struct options *options)
@@ -412,7 +416,14 @@ static bool init_door(const struct pit417_config *config, const struct options *
     od_control.user_rip = FALSE;
     if (!od_set_overrides(OD_OVERRIDE_GRAPHICS))
         return false;
-    if (!select_drop_file(config, options))
+    strcpy(od_control.od_prog_name, "The PIT!");
+    strcpy(od_control.od_prog_version, PIT_VERSION);
+#ifndef ODPLAT_NIX
+    if (!od_add_personality("ThePIT", 1, PIT417_GAME_ROWS, pit_personality))
+        return false;
+#endif
+    const tODCaller *caller = NULL;
+    if (options->mode == LAUNCH_BBS && !select_drop_file(config, options, &caller))
         return false;
     if (options->mode == LAUNCH_LOCAL)
         od_control.od_disable |= DIS_NAME_PROMPT;
@@ -448,32 +459,30 @@ static bool init_door(const struct pit417_config *config, const struct options *
             od_control.od_com_no_fifo = TRUE;
         else if (config->fifo >= 2 && config->fifo < sizeof fifo_triggers)
             od_control.od_com_fifo_trigger = fifo_triggers[config->fifo];
-        long port = configured_serial_port(config->drop_type);
+        long port = configured_serial_port(caller);
         if (port >= 1 && port <= 8) {
             od_control.od_com_address = config->base[port - 1];
             od_control.od_com_irq = config->irq[port - 1];
         }
 #endif
     }
-    strcpy(od_control.od_prog_name, "The PIT!");
-    strcpy(od_control.od_prog_version, PIT_VERSION);
-#ifndef ODPLAT_NIX
-    if (!od_add_personality("ThePIT", 1, PIT417_GAME_ROWS, pit_personality))
-        return false;
-#endif
-    od_init();
-    if (options->mode == LAUNCH_BBS) {
-        /* OpenDoors can search again if the file disappears during startup. */
-        unsigned expected = drop_formats[config->drop_type];
-        unsigned actual = od_control.od_info_type;
-        if (expected != CUSTOM && actual != expected
-            && !(expected == DOORSYS_GAP && (actual == DOORSYS_WILDCAT || actual == DOORSYS_DRWY))) {
-            fprintf(stderr, "OpenDoors did not load %s.\n", pit417_door_files[config->drop_type]);
-            od_control.od_info_type = NO_DOOR_FILE;
-            od_exit(1, FALSE);
-            return false;
+    if (caller) {
+        if (config->drop_type == PIT417_WILDCAT) {
+            char failed[MAX_PATH + 16];
+            INT reason;
+            if (od_check_wildcat(caller, NULL, TRUE, failed, sizeof failed, &reason) != OD_DROP_OK) {
+                fprintf(stderr, "%s: %s\n", *failed ? failed : caller->path,
+                    reason ? strerror(reason) : "Invalid Wildcat companion file");
+                od_free_dropfile(caller);
+                return false;
+            }
         }
-    }
+        od_init_from(caller);
+        od_free_dropfile(caller);
+        if (od_get_launch_info(NULL, NULL, NULL, NULL) < 0)
+            return false;
+    } else
+        od_init();
 #ifdef ODPLAT_NIX
     if (options->mode != LAUNCH_BBS && od_control.od_com_method == COM_STDIO && setlocale(LC_CTYPE, "")) {
         od_control.od_cp437_to_utf8_out = !stricmp(nl_langinfo(CODESET), "UTF-8");
