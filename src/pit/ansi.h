@@ -85,6 +85,7 @@ bool pit417_dismiss(struct session *session, int row, int column);
 bool pit417_pterm_edit_field(struct session *session, char *text, size_t capacity, bool digits,
     int row, int column, unsigned width, uint8_t attribute);
 uint32_t pit417_ansi_session_milliseconds(void);
+uint32_t pit417_remaining_seconds(void);
 int pit417_ansi_key_at(int row, int col);
 int pit417_ansi_key(void);
 int pit417_ansi_answer(const char *choices);

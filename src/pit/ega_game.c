@@ -48,12 +48,8 @@ bool pit417_ega_show(struct session *session)
         return true;
     if (!session->ega_display)
         return false;
-    if (session->ega_footer) {
-        DWORD elapsed;
-        od_get_time(&elapsed, NULL);
-        int minutes = od_control.user_timelimit - (elapsed % 60 != 0);
-        pit417_ega_clock(session->ega, minutes > 0 ? (unsigned)minutes : 0);
-    }
+    if (session->ega_footer)
+        pit417_ega_clock(session->ega, pit417_remaining_seconds() / 60);
     return pit417_ega_present(session->ega_display, session->ega,
         pit417_ega_mouse_enabled(session) && pit417_ega_pointer_visible(session->ega));
 }

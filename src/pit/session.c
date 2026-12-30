@@ -24,7 +24,6 @@
 #include "version.h"
 
 static struct session *open_session;
-static uint32_t remaining_seconds(void);
 
 enum {
     PTERM_TIME_EXPIRED = 0x06, PTERM_INACTIVE = 0x07,
@@ -75,7 +74,7 @@ static void ODCALLBACK pit_personality(BYTE operation)
         return;
     struct pit417_cell *row = open_session->status_row;
     char time[12];
-    unsigned long minutes = remaining_seconds() / 60;
+    unsigned long minutes = pit417_remaining_seconds() / 60;
     snprintf(time, sizeof time, "%3lu mins", minutes > 999 ? 999UL : minutes);
     for (int i = 0; i < 8; ++i) {
         row[54 + i].character = time[i];
@@ -985,11 +984,21 @@ uint32_t pit417_ansi_session_milliseconds(void)
     return seconds * 1000 + milliseconds;
 }
 
-static uint32_t remaining_seconds(void)
+uint32_t pit417_remaining_seconds(void)
 {
-    tODMilliSec elapsed = 0;
-    od_get_time(&elapsed, NULL);
-    return od_control.user_timelimit > 0 ? 60UL * (unsigned)od_control.user_timelimit - elapsed % 60 : 0;
+    tODMilliSec seconds, elapsed = 0;
+    INT source = od_get_time_budget(&seconds, &elapsed, NULL);
+    if (source > OD_TIME_UNLIMITED && !(od_control.od_disable & DIS_TIMEOUT))
+        return seconds;
+
+    /* PTERM handles minute expiry itself. OpenDoors omits that balance
+     * from the budget but still enforces a launcher's exact deadline. */
+    int minutes = od_control.user_timelimit;
+    if (minutes <= 0)
+        return 0;
+    if (source > OD_TIME_UNLIMITED && seconds <= 60UL * minutes)
+        return seconds;
+    return 60UL * minutes - elapsed % 60;
 }
 
 int pit417_ansi_key_at(int row, int col)
@@ -1130,7 +1139,7 @@ int pit417_ansi_prompt(struct pit417_text *screen, bool show_time)
     strcat(keys, ">,<?>Menu? ");
     if (show_time) {
         char clock[20];
-        unsigned long remaining = remaining_seconds();
+        unsigned long remaining = pit417_remaining_seconds();
         snprintf(clock, sizeof clock, "<TL:%02lu:%02lu:%02lu>", remaining / 3600,
             remaining / 60 % 60, remaining % 60);
         text_at(screen, PIT417_PROMPT_ROW, 1, clock, 15);
@@ -4009,7 +4018,7 @@ static const char *play(struct session *session, const struct options *options)
 
     if (link) {
         uint16_t minutes = read_le16(session->player.bytes + PIT417_PROFILE_MINUTES);
-        uint32_t seconds_left = remaining_seconds();
+        uint32_t seconds_left = pit417_remaining_seconds();
         if (seconds_left > 60UL * minutes)
             seconds_left = 60UL * minutes;
         if (!pit417_pterm_send_dword(link, seconds_left))

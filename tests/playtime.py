@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import datetime
 import os
 from pathlib import Path
+import re
 import shutil
 import socket
 import subprocess
@@ -27,6 +28,7 @@ def expect(peer, prompt):
         if not chunk:
             raise AssertionError(f"Missing {prompt!r}, last output {output[-200:]!r}")
         output.extend(chunk)
+    return output
 
 
 def select_drop(directory, name, wildcat=False):
@@ -305,7 +307,16 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
             peer.sendall(b" ")
         expect(peer, b"FAST LOGON")
         peer.sendall(b"y")
-        expect(peer, b"<?>Menu?")
+        menu = expect(peer, b"<?>Menu?")
+        if seconds:
+            clock = re.search(rb"<TL:(\d+):(\d+):(\d+)>", menu)
+            if not clock:
+                raise AssertionError("Missing menu countdown")
+            hours, minutes, secs = map(int, clock.groups())
+            shown = hours * 3600 + minutes * 60 + secs
+            limit = min(seconds, 3600)  # Stock daily PIT allowance.
+            if not limit - 5 <= shown <= limit:
+                raise AssertionError(f"Expected at most {limit}s, menu showed {shown}s")
         if not expire:
             peer.sendall(b"x")
         expect(peer, b"RETURNING YOU TO THE SYSTEM")
@@ -334,7 +345,7 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
 
     # Stock daily allowance is 60 minutes. A deadline within the next
     # minute consumes one OpenDoors tick when the BBS ends the session.
-    for seconds, expire, expected in [(6000, False, 60), (600, False, 60), (5, True, 59)]:
+    for seconds, expire, expected in [(6000, False, 60), (70, False, 60), (5, True, 59)]:
         saved = play(directory, seconds, expire)
         if saved != expected:
             raise AssertionError(f"BBS limit {seconds}s: saved {saved}, expected {expected}")
