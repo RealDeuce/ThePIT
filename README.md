@@ -53,7 +53,7 @@ and named Stephen Hurd as the contact for the game.
 
 ## OpenDoors dependency
 
-By default, CMake uses Git to fetch the [pinned OpenDoors revision](https://github.com/RealDeuce/OpenDoors/tree/24bc64e3695e457f41bfbf1d32bd60c77c07a339)
+By default, CMake uses Git to fetch the [pinned OpenDoors revision](https://github.com/RealDeuce/OpenDoors/tree/cca24168a03e4677db87d156fc7cf9488c6f5f24)
 and builds it with the same toolchain as PIT.
 Keep a separate build directory for each target.
 
