@@ -76,7 +76,7 @@ jobs:
         run: |
           mkdir -p build/source/pit-source/opendoors
           git archive HEAD | tar -xf - -C build/source/pit-source
-          cp -R build/pit/_deps/opendoors-src/. build/source/pit-source/opendoors/
+          git -C build/pit/_deps/opendoors-src archive HEAD | tar -xf - -C build/source/pit-source/opendoors
           cd build/source
           cp pit-source/data/FILE_ID.DIZ .
           printf '%s\r\n' 'Source for DOS, Windows, macOS and Unix.' >> FILE_ID.DIZ

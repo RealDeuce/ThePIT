@@ -256,6 +256,8 @@ static long configured_serial_port(unsigned drop_type)
     static const unsigned port_line[] = {1, 29, 0, 4, 4, 6, 0, 21, 0};
     if (od_control.od_info_type == CUSTOM)
         return od_control.port + 1;
+    if (drop_type == PIT417_WILDCAT)
+        drop_type = PIT417_DOOR_SYS;
     if (drop_type >= sizeof port_line / sizeof port_line[0])
         return 0;
     FILE *file = fopen(od_control.info_path, "r");
@@ -321,13 +323,12 @@ static bool local_display_uses_tty(void)
 
 static const unsigned drop_formats[PIT417_DROP_COUNT] = {
     DOORSYS_GAP, CALLINFO, CUSTOM, DORINFO1, DORINFO1, SFDOORSDAT,
-    CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP, DOORDROPINI
+    CUSTOM, CHAINTXT, CUSTOM, DOOR32SYS, BBSDEVDRP, DOORDROPINI, DOORSYS_GAP
 };
 
 static bool select_drop_file(const struct pit417_config *config, const struct options *options)
 {
-    /* OpenDoors checks BBSDEV_DRP before local mode and DOORDROP_INI
-     * before directory searches. Only expose the selected launcher path. */
+    /* Only expose the selected launcher path to OpenDoors. */
     for (unsigned type = 0; type < PIT417_DROP_COUNT; ++type) {
         const char *env = pit417_drop_env(type);
         if (!env || (options->mode == LAUNCH_BBS && type == config->drop_type) || !getenv(env))
@@ -422,10 +423,9 @@ static bool init_door(const struct pit417_config *config, const struct options *
     }
 #endif
     if (options->mode == LAUNCH_BBS) {
-#ifndef ODPLAT_NIX
-        /* Disabling FOSSIL selects a UART driver that Unix OpenDoors lacks. */
-        od_control.od_no_fossil = !config->fossil;
-#endif
+        /* Generic DOOR.SYS logins must keep using the primary alias. */
+        if (config->drop_type != PIT417_WILDCAT)
+            od_control.od_disable |= DIS_WILDCAT;
         if (config->flow == 2)
             od_control.od_com_flow_control = COM_RTSCTS_FLOW;
         else if (config->flow == 1)
@@ -433,6 +433,7 @@ static bool init_door(const struct pit417_config *config, const struct options *
 #ifdef ODPLAT_DOS32
         static const DWORD rates[] = {0, 0, 2400, 4800, 9600, 14400, 19200, 38400, 57600, 115200};
         static const BYTE fifo_triggers[] = {0, 0, 1, 4, 8, 14};
+        od_control.od_no_fossil = !config->fossil;
         if (config->baud == 0)
             od_control.od_disable |= DIS_BPS_SETTING;
         else if (config->baud >= 2 && config->baud < sizeof rates / sizeof rates[0]
@@ -3823,7 +3824,7 @@ static void ODCALLBACK time_notice(char *message)
 static void ODCALLBACK before_exit(void)
 {
 #ifdef ODPLAT_NIX
-    /* OpenDoors 17bad17 restores the original stdio baud before this hook,
+    /* OpenDoors restores the original stdio baud before this hook,
      * even when native local startup opened no communications object. */
     if (od_control.od_force_local && od_control.od_com_method == 0)
         od_control.baud = 0;

@@ -13,6 +13,7 @@ import tempfile
 
 
 DROP_TYPES = {"door.sys": 0, "door32.sys": 9, "BBSDEV.DRP": 10, "DOORDROP.INI": 11}
+WILDCAT = 12  # Same DOOR.SYS filename, with companion discovery enabled.
 DROP_ENV = {"BBSDEV.DRP": "BBSDEV_DRP", "DOORDROP.INI": "DOORDROP_INI"}
 
 # Keep socket tests off the desktop unless a display was explicitly selected.
@@ -28,10 +29,10 @@ def expect(peer, prompt):
         output.extend(chunk)
 
 
-def select_drop(directory, name):
+def select_drop(directory, name, wildcat=False):
     path = directory / "CONFIG" / "DEFAULT.CFG"
     config = bytearray(path.read_bytes())
-    config[0x56] = DROP_TYPES[name]
+    config[0x56] = WILDCAT if wildcat else DROP_TYPES[name]
     # Preserve the signed-byte PIT record checksum used by CONTROL.
     crc = 0xffff
     for byte in memoryview(config)[:-2].cast("b"):
@@ -61,8 +62,8 @@ def check_missing_drop(directory, name):
 
 
 @contextmanager
-def call(directory, seconds, name, sockets=None):
-    select_drop(directory, name)
+def call(directory, seconds, name, sockets=None, *, wildcat=False):
+    select_drop(directory, name, wildcat)
     deadline = ""
     if seconds:
         end = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(seconds=seconds)
@@ -80,6 +81,10 @@ def call(directory, seconds, name, sockets=None):
                       "Y", "Y", "Player", "Here", "", "", "", "20", "1", "01/01/26",
                       "3600", "60", "GR", "24", "N", "1", "1", "01/01/27", "1",
                       "Z", "0", "0", "0", "0"]
+            if (directory / "USERINFO.DAT").exists():
+                # A full Wildcat layout has 52 fields, with the alias at 36.
+                fields.extend(["0"] * (52 - len(fields)))
+                fields[35] = "Player"
         elif name == "door32.sys":
             fields = ["2", handle, "38400", "Test BBS", "1", "Player", "Player",
                       "20", "60", "1", "1"]
@@ -266,6 +271,23 @@ def check_pterm(directory):
                 raise AssertionError("Expected PIT to stop after three rejections")
 
 
+def check_wildcat(directory):
+    # Player already has a profile. The companion alias has none.
+    companion = directory / "USERINFO.DAT"
+    fields = ["Player", "38400", "8", "Y", "Y", "14:22 02/22/91", "14:28 02/22/91",
+              "60", "N", "11", "2", "NEWUSER", "60", "1", "Other", "N", "0", "0"]
+    original = ("\r\n".join(fields) + "\r\n").encode()
+    companion.write_bytes(original)
+    play(directory, 0, name="door.sys")
+    if companion.read_bytes() != original:
+        raise AssertionError("Generic DOOR.SYS changed USERINFO.DAT")
+    with call(directory, 0, "door.sys", wildcat=True) as (peer, game):
+        expect(peer, b"<Space Bar>")
+        peer.sendall(b" ")
+        expect(peer, b"COLOR MONITOR")
+    companion.unlink()
+
+
 def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
     profile = directory / "PLAYER.DAT"
     with call(directory, seconds, name) as (peer, game):
@@ -300,6 +322,7 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
     check_pterm(directory)
     if play(directory, 0) != 60:
         raise AssertionError("Expected 60 minutes after signup")
+    check_wildcat(directory)
     for name in ("door.sys", "door32.sys"):
         play(directory, 0, name=name)
         (directory / name).unlink()

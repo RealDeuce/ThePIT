@@ -29,12 +29,9 @@ function(pit_add_opendoors)
         endif()
     endif()
 
-    if(POLICY CMP0135)
-        cmake_policy(SET CMP0135 NEW)
-    endif()
     FetchContent_Declare(OpenDoors
-        URL https://github.com/RealDeuce/OpenDoors/releases/download/v6.4.0/OpenDoors-6.4.0-src.tar.gz
-        URL_HASH SHA256=0706e88610ff6b1f243cdaf32127edebd54b15e2c4f64ca124b1f8d59c541b24
+        GIT_REPOSITORY https://github.com/RealDeuce/OpenDoors.git
+        GIT_TAG 24bc64e3695e457f41bfbf1d32bd60c77c07a339
         SOURCE_SUBDIR "${opendoors_subdir}")
     FetchContent_MakeAvailable(OpenDoors)
 

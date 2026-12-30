@@ -375,16 +375,16 @@
 
         A. BBS Door File Type
            ~~~~~~~~~~~~~~~~~~
-                Select the file your BBS uses to pass caller information.
-                For BBSDEV.DRP, the BBS must set BBSDEV_DRP to the
-                absolute path of the file. For DOORDROP.INI, the BBS
-                must supply the absolute path in DOORDROP_INI.
+                Choose GENERIC for DOOR.SYS alone. WILDCAT v3/4 also
+                uses SYSINFO.DAT or, if absent, USERINFO.DAT beside
+                a full DOOR.SYS. Check the alias in USERINFO.DAT
+                before switching. It can select a different player.
 
         B. Path To Door File Type
            ~~~~~~~~~~~~~~~~~~~~~~
-                For BBSDEV.DRP and DOORDROP.INI, CONTROL displays the
-                environment variable that supplies the path. For other
-                formats, enter the directory containing the door file.
+                The BBS must set BBSDEV_DRP or DOORDROP_INI to the absolute
+                path of BBSDEV.DRP or DOORDROP.INI, respectively. For
+                other formats, enter the directory with the door file.
                 For multiline systems, use %P, %N and %Z to build the
                 directory name from the command line parameters.
 

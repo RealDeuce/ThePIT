@@ -53,12 +53,12 @@ and named Stephen Hurd as the contact for the game.
 
 ## OpenDoors dependency
 
-CMake downloads the [OpenDoors 6.40 source archive](https://github.com/RealDeuce/OpenDoors/releases/download/v6.4.0/OpenDoors-6.4.0-src.tar.gz),
-verifies its SHA-256 checksum and builds it with the same toolchain as PIT.
+By default, CMake uses Git to fetch the [pinned OpenDoors revision](https://github.com/RealDeuce/OpenDoors/tree/24bc64e3695e457f41bfbf1d32bd60c77c07a339)
+and builds it with the same toolchain as PIT.
 Keep a separate build directory for each target.
 
-To configure offline, add `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors-6.4.0`
-to the CMake command and point it at the extracted source directory.
+To configure offline, add `-DFETCHCONTENT_SOURCE_DIR_OPENDOORS=/path/to/OpenDoors`
+to the CMake command and point it at a checkout of the pinned revision.
 If you unpacked `pit-source.zip`, use the included `opendoors/` directory.
 
 ## FreeBSD and Linux
@@ -169,6 +169,13 @@ Set **BBS Door File Type** to match the file your BBS supplies for each
 configuration. For `DOORDROP.INI` and `BBSDEV.DRP`, the BBS must supply the
 absolute file path in `DOORDROP_INI` and `BBSDEV_DRP`, respectively. CONTROL
 shows the variable name and PIT ignores `/PATH` for these formats.
+
+Choose **GENERIC** for `DOOR.SYS` alone. Choose **WILDCAT v3/4** to let
+OpenDoors read and update a companion file beside a full `DOOR.SYS`.
+It looks for `SYSINFO.DAT` first, then `USERINFO.DAT` if the first file
+is absent. If neither is present, PIT uses `DOOR.SYS` alone. Check the
+alias in `USERINFO.DAT` before switching. PIT uses the alias to find the
+player's saved game.
 
 ## Synchronet
 

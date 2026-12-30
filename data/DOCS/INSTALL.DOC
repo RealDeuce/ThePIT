@@ -408,8 +408,8 @@ INSTALLATION: WILDCAT 4.x (DOOR.SYS)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 V. WILDCAT! (DOOR.SYS):
 
-        Then set up your online games menu so that it creates DOOR.SYS
-        and executes RUNPIT.
+        Set up your games menu to create DOOR.SYS and run RUNPIT.
+        To use SYSINFO.DAT too, choose WILDCAT v3/4 in CONTROL.
 
 INSTALLATION: SPITFIRE (SFDOORS.DAT)
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

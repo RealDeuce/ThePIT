@@ -235,7 +235,7 @@ static int choose_door_file(struct pit417_editor *ui, int current)
     const size_t width = (63 - 18 + 1) * sizeof(struct pit417_cell);
     for (int i = 0; i < 2; ++i)
         memcpy(&page[footer + i - 1][18 - 1], &page[17 + i - 1][18 - 1], width);
-    static const char *const labels[] = {"DOOR32", "BBSDEV", "DOORDROP"};
+    static const char *const labels[] = {"DOOR32", "BBSDEV", "DOORDROP", "WILDCAT v3/4"};
     for (int type = PIT417_DOOR32; type < PIT417_DROP_COUNT; ++type) {
         int row = menu.row + type;
         struct pit417_cell *entry = &page[row - 1][18 - 1];
@@ -248,6 +248,11 @@ static int choose_door_file(struct pit417_editor *ui, int current)
     return selected;
 }
 
+static const char *door_label(unsigned type)
+{
+    return type == PIT417_WILDCAT ? "DOOR.SYS (Wildcat)" : LABEL(pit417_door_files, type);
+}
+
 static void door_settings(struct control *app)
 {
     struct pit417_editor_menu menu = {18, 12, 17, 40, 2};
@@ -257,7 +262,7 @@ static void door_settings(struct control *app)
         memcpy(app->ui.text.pages[PIT_EDITOR_PAGE], *parent, sizeof *parent);
         pit417_editor_scene(&app->ui, menu.scene);
         unsigned current = byte_at(app, DROP_TYPE);
-        pit417_editor_field(&app->ui, 12, 43, 21, LABEL(pit417_door_files, current), PIT_EDITOR_CYAN);
+        pit417_editor_field(&app->ui, 12, 43, 21, door_label(current), PIT_EDITOR_CYAN);
         const char *env = pit417_drop_env(current);
         menu.count = env ? 1 : 2;
         if (env) {
@@ -697,7 +702,7 @@ static void compact_config(struct control *app)
         LABEL(baud_summary, byte_at(app, BAUD)), LABEL(flow_summary, byte_at(app, FLOW)),
         app->config[FIFO] ? "FIFO" : "----");
     pit417_editor_field(&app->ui, 10, 51, 25, value, PIT_EDITOR_BLUE);
-    pit417_editor_field(&app->ui, 11, 51, 25, LABEL(pit417_door_files, byte_at(app, DROP_TYPE)), PIT_EDITOR_BLUE);
+    pit417_editor_field(&app->ui, 11, 51, 25, door_label(byte_at(app, DROP_TYPE)), PIT_EDITOR_BLUE);
     unsigned time = read_le16(app->config + MAX_TIME);
     snprintf(value, sizeof value, "%03u Mins [%02u Hrs+%02u Mins]", time, time / 60, time % 60);
     pit417_editor_field(&app->ui, 12, 51, 25, value, PIT_EDITOR_BLUE);

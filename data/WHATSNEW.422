@@ -62,4 +62,17 @@ CHANGES MADE
                 complete chart. Upgrading leaves existing players'
                 scores and levels unchanged.
 
+        2) WILDCAT DOOR FILES
+           ~~~~~~~~~~~~~~~~~~~
+                Existing GENERIC settings still use DOOR.SYS alone.
+                To read and update a Wildcat companion file, choose
+                WILDCAT v3/4 under Door File Settings in CONTROL.
+
+                With a full DOOR.SYS, PIT looks for SYSINFO.DAT in
+                the same directory. If it is absent, PIT looks for
+                USERINFO.DAT. If neither exists, PIT uses DOOR.SYS
+                alone. Check the alias in USERINFO.DAT before you
+                switch. A different alias can select a different
+                saved player or start a new one.
+
 
