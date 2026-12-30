@@ -406,6 +406,12 @@ static bool init_door(const struct pit417_config *config, const struct options *
     prefer_local_window(config, options);
     od_control.od_force_local = options->mode == LAUNCH_LOCAL;
     od_control.od_node = config->node;
+    /* Use ANSI for PIT without writing that choice back to the BBS. */
+    od_control.user_ansi = TRUE;
+    od_control.user_avatar = FALSE;
+    od_control.user_rip = FALSE;
+    if (!od_set_overrides(OD_OVERRIDE_GRAPHICS))
+        return false;
     if (!select_drop_file(config, options))
         return false;
     if (options->mode == LAUNCH_LOCAL)
@@ -474,8 +480,6 @@ static bool init_door(const struct pit417_config *config, const struct options *
         od_set_input_utf8(od_control.od_cp437_to_utf8_out);
     }
 #endif
-    od_control.user_ansi = TRUE;
-    od_control.user_avatar = FALSE;
     od_control.od_no_ra_codes = TRUE;
 #ifndef ODPLAT_NIX
     od_set_statusline(STATUS_NONE);

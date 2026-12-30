@@ -81,7 +81,7 @@ def call(directory, seconds, name, sockets=None, *, wildcat=False):
         if name == "door.sys":
             fields = ["COM0:SOCKET" + handle, "38400", "8", "1", "38400", "Y", "Y",
                       "Y", "Y", "Player", "Here", "", "", "", "20", "1", "01/01/26",
-                      "3600", "60", "GR", "24", "N", "1", "1", "01/01/27", "1",
+                      "3600", "60", "NG", "24", "N", "1", "1", "01/01/27", "1",
                       "Z", "0", "0", "0", "0"]
             if (directory / "USERINFO.DAT").exists():
                 # A full Wildcat layout has 52 fields, with the alias at 36.
@@ -323,6 +323,8 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
         status = game.wait(timeout=5)
         if status != (3 if expire else 0):
             raise AssertionError(f"Unexpected PIT exit status {status}")
+    if name == "door.sys" and (directory / name).read_bytes().splitlines()[19] != b"NG":
+        raise AssertionError("PIT changed the BBS graphics setting")
     # PIT417_PROFILE_MINUTES in the first 4.17 player record.
     return int.from_bytes(profile.read_bytes()[0xc9:0xcb], "little")
 
