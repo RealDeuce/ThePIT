@@ -319,14 +319,32 @@ def play(directory, seconds, expire=False, name="BBSDEV.DRP"):
                 raise AssertionError(f"Expected at most {limit}s, menu showed {shown}s")
         if not expire:
             peer.sendall(b"x")
-        expect(peer, b"RETURNING YOU TO THE SYSTEM")
+        departure = expect(peer, b"RETURNING YOU TO THE SYSTEM")
+        if expire and b"YOU RAN OUT OF TIME" not in departure:
+            raise AssertionError("Missing timeout notice")
         status = game.wait(timeout=5)
         if status != (3 if expire else 0):
             raise AssertionError(f"Unexpected PIT exit status {status}")
     if name == "door.sys" and (directory / name).read_bytes().splitlines()[19] != b"NG":
         raise AssertionError("PIT changed the BBS graphics setting")
-    # PIT417_PROFILE_MINUTES in the first 4.17 player record.
-    return int.from_bytes(profile.read_bytes()[0xc9:0xcb], "little")
+    record = profile.read_bytes()
+    if record[0xdb]:  # PIT417_PROFILE_HUNGUP
+        raise AssertionError("Clean exit or timeout marked as a caller hangup")
+    return int.from_bytes(record[0xc9:0xcb], "little")  # PIT417_PROFILE_MINUTES
+
+
+def check_disconnect(directory):
+    with call(directory, 0, "BBSDEV.DRP") as (peer, game):
+        expect(peer, b"<Space Bar>")
+        peer.sendall(b" ")
+        expect(peer, b"FAST LOGON")
+        peer.sendall(b"y")
+        expect(peer, b"<?>Menu?")
+        peer.close()
+        if game.wait(timeout=5) != 1:
+            raise AssertionError("Expected carrier loss")
+    if not (directory / "PLAYER.DAT").read_bytes()[0xdb]:
+        raise AssertionError("Missing caller hangup in saved profile")
 
 
 with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
@@ -351,3 +369,4 @@ with tempfile.TemporaryDirectory(dir=os.getcwd()) as work:
         saved = play(directory, seconds, expire)
         if saved != expected:
             raise AssertionError(f"BBS limit {seconds}s: saved {saved}, expected {expected}")
+    check_disconnect(directory)

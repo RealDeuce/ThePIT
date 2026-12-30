@@ -3820,10 +3820,6 @@ static void ODCALLBACK time_notice(char *message)
     if (open_session) {
         if (open_session->pterm_handoff)
             return;
-        if (message == od_control.od_no_time)
-            open_session->departure_event = PTERM_TIME_EXPIRED;
-        else if (message == od_control.od_inactivity_timeout)
-            open_session->departure_event = PTERM_INACTIVE;
 #ifndef ODPLAT_NIX
         if (open_session->screen.operator_view && !open_session->ega && message == od_control.od_inactivity_warning)
             ODScrnDisplayString("\a");
@@ -3853,9 +3849,26 @@ static void ODCALLBACK before_exit(void)
         pit417_ega_end(open_session);
         return;
     }
-    /* OpenDoors adds the time kept outside the door before running this hook. */
-    int remaining = od_control.user_timelimit - od_control.od_maxtime_deduction;
-    bool hangup = open_session->remote && !od_carrier();
+    /* The snapshot includes withheld BBS minutes. Only carrier loss is a
+     * player hangup, even if the sysop or inactivity timer drops the line. */
+    const tODExitInfo *info = od_get_exit_info();
+    int remaining = info->minutes_remaining - od_control.od_maxtime_deduction;
+    bool hangup = open_session->remote && info->reason == OD_EXIT_CARRIER_LOST;
+    if (!open_session->pterm_handoff) {
+        switch (info->reason) {
+        case OD_EXIT_TIME_EXPIRED:
+        case OD_EXIT_DOOR_LIMIT:
+            open_session->departure_event = PTERM_TIME_EXPIRED;
+            break;
+        case OD_EXIT_INACTIVITY:
+            open_session->departure_event = PTERM_INACTIVE;
+            break;
+        case OD_EXIT_HANGUP:
+        case OD_EXIT_RETURN_TO_BBS:
+            open_session->departure_event = PTERM_SYSOP_DROP;
+            break;
+        }
+    }
     bool saved = finish_session(open_session, remaining, hangup, true);
     if (!saved)
         fputs("Cannot save the 4.17 profile on departure.\n", stderr);
@@ -3865,8 +3878,6 @@ static void ODCALLBACK before_exit(void)
     if (hangup)
         open_session->screen.local_only = true;
     if (saved) {
-        if (!open_session->departure_event && !open_session->pterm_handoff)
-            open_session->departure_event = remaining <= 0 ? PTERM_TIME_EXPIRED : PTERM_SYSOP_DROP;
         show_departure(open_session, departure_reason(open_session, hangup));
         pit417_ega_end(open_session);
         if (!open_session->screen.local_only)
